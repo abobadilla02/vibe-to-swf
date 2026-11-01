@@ -1,0 +1,15 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Sync KIRO_USAGE.md",
+      "trigger": "PostFileSave",
+      "description": "Prompt the agent to keep KIRO_USAGE.md in sync whenever spec or steering files are saved — ensures the hackathon write-up stays current with zero manual effort.",
+      "matcher": "\\.kiro/(specs|steering)/.*\\.md$",
+      "action": {
+        "type": "agent",
+        "prompt": "A spec or steering file was just saved. Check if KIRO_USAGE.md at the workspace root has an entry for the current phase of work. If the saved file is newly created (not previously tracked), append a brief dated entry to KIRO_USAGE.md noting which Kiro feature was used and what problem it solved. Keep the entry concise (2–4 sentences). Do not modify existing entries."
+      }
+    }
+  ]
+}

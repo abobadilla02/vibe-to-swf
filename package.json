@@ -1,0 +1,23 @@
+{
+  "name": "vibe-to-swf",
+  "private": true,
+  "version": "0.0.1",
+  "description": "Flash authoring, resurrected. Compile natural-language prompts to binary SWF files.",
+  "license": "MIT",
+  "workspaces": [
+    "packages/*",
+    "apps/*",
+    "services/*",
+    "infra/*"
+  ],
+  "scripts": {
+    "build": "tsc -b",
+    "test": "npm run test --workspaces --if-present",
+    "lint": "npm run lint --workspaces --if-present",
+    "clean": "npm run clean --workspaces --if-present"
+  },
+  "engines": {
+    "node": ">=26.0.0",
+    "npm": ">=11.0.0"
+  }
+}

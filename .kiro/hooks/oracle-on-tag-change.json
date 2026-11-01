@@ -1,0 +1,16 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Oracle check on tag change",
+      "trigger": "PostFileSave",
+      "description": "Run oracle tests whenever a tag encoder is saved — confirms every tag change still produces structurally valid SWF output.",
+      "matcher": "packages/swf-core/src/tags/.*\\.ts$",
+      "action": {
+        "type": "command",
+        "command": "npm run test -w packages/swf-oracle",
+        "timeout": 60
+      }
+    }
+  ]
+}

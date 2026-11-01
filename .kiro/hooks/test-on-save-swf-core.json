@@ -1,0 +1,16 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Test swf-core on save",
+      "trigger": "PostFileSave",
+      "description": "Run swf-core tests whenever a source file is saved — catches codec regressions the moment you edit a record encoder.",
+      "matcher": "packages/swf-core/src/.*\\.ts$",
+      "action": {
+        "type": "command",
+        "command": "npm run test -w packages/swf-core",
+        "timeout": 60
+      }
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "files": [],
+  "references": [
+    { "path": "./packages/swf-core" },
+    { "path": "./packages/swf-oracle" },
+    { "path": "./packages/scene" },
+    { "path": "./packages/mcp-server" }
+  ]
+}

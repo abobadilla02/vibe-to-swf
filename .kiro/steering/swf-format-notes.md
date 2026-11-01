@@ -1,0 +1,126 @@
+# SWF Format Rules & Traps
+
+Binding implementation rules. Violate any of these and the output will be
+rejected by Ruffle.
+
+## 1. FileLength Is Always Uncompressed
+
+For both FWS and CWS files, the UI32 at bytes 4–7 is the **uncompressed**
+length of the entire file. For CWS, the compressed data starts at byte 8,
+but FileLength still encodes the decompressed total.
+
+**Rule:** Assemble the full uncompressed SWF buffer first. Write its length
+into bytes 4–7 (little-endian UI32). For CWS, compress bytes 8 onward
+afterwards. Never patch FileLength post-compression.
+
+## 2. Compression Scope and Format
+
+Only bytes 8 onward are compressed for CWS. Bytes 0–7 are always plain.
+
+**Rule:** For CWS, write the 8-byte header uncompressed, then append
+`pako.deflate(uncompressedBody, { level: 9 })` where `uncompressedBody`
+is bytes 8+ of the assembled uncompressed file.
+
+`pako.deflate()` produces **RFC 1950 zlib-wrapped** output (2-byte header +
+Adler-32 checksum) by default — this is correct for SWF CWS. Do NOT use
+`pako.deflateRaw()` (that produces raw RFC 1951 deflate, which SWF does not use).
+
+## 3. Bit Packing Is MSB-First
+
+SWF bit fields are packed MSB-first within each byte. The first field written
+occupies the most significant bits of the current byte.
+
+**Rule:** Maintain `(currentByte: number, bitsLeft: number)` cursor. When
+writing an N-bit field, write bits from the MSB of the field value downward.
+
+## 4. Byte Alignment Between Records
+
+After every bit-packed record (RECT, MATRIX, SHAPERECORD array), the bit
+stream must be padded to the next byte boundary with zero bits.
+
+**Rule:** Call `alignByte()` after every complete RECT and MATRIX write, and
+after the EndShapeRecord that terminates a SHAPERECORD array.
+
+## 5. Signed Bit Width Must Include the Sign Bit
+
+A signed N-bit two's-complement field can represent `[-(2^(N-1)), 2^(N-1)-1]`.
+
+**Rule:** `minSignedBits(values) = max(1, ceil(log2(max(|v|) + 1)) + 1)` for
+non-zero values; 0 when all values are zero. Never omit the sign bit — an
+off-by-one here corrupts downstream records.
+
+## 6. RECT Nbits Covers All Four Coordinates
+
+The single `Nbits` field determines the width of all four coordinate fields.
+Compute Nbits from the maximum absolute value across all four.
+
+## 7. SWF Has No Tweens
+
+There are no tween tags in SWF. Animation uses `PlaceObject2` per frame with
+updated MATRIX values.
+
+**Rule:** The SWF writer never receives tween descriptions. The scene pipeline
+bakes tweens into explicit per-frame PlaceObject2 calls before handoff.
+
+## 8. SWF Uses Quadratic Bézier Curves Only
+
+`CurvedEdgeRecord` encodes a quadratic Bézier (one control point). No cubics.
+
+**Rule:** Cubic curves from generators must be approximated as quadratic
+sequences by the scene pipeline before reaching the SWF writer. Use midpoint
+subdivision with a configurable pixel-error budget (default: 0.5 px = 10 twips).
+
+## 9. Fill Rules Are Per-Edge (Left/Right Fill)
+
+SWF has no global winding rule. Each edge carries FillStyle0 (right fill) and
+FillStyle1 (left fill) index.
+
+**Rule:** For a simple filled CCW path, assign the fill index to FillStyle1.
+Keep FillStyle0 = 0 (no fill).
+
+## 10. Overlapping Paths Must Be on Different Depths
+
+SWF has no compositing within a single shape. Overlapping filled regions on
+the same depth produce visual artifacts.
+
+**Rule:** The pipeline must detect overlapping shapes and assign them to
+distinct display-list depths.
+
+## 11. Tag Header Short vs. Long Form
+
+Short: `(type << 6) | length` as LE UI16 for payloads 0–62 bytes.
+Long: `(type << 6) | 0x3F` as LE UI16 + SI32 length for payloads ≥ 63 bytes.
+
+**Rule:** Always use long-form headers for DefineShape (2, 22, 32, 83) and
+DefineSprite (39) regardless of payload size. Use two-pass approach: write
+long-form placeholder, write payload into scratch buffer, patch the SI32.
+
+## 12. DefineSprite Contains Only Control Tags
+
+DefineSprite cannot contain definition tags inside it.
+
+**Rule:** Emit all character definitions to the main tag stream first, then
+emit the DefineSprite referencing them.
+
+## 13. Text Requires Embedded Glyphs
+
+SWF has no system font fallback.
+
+**Rule:** No DefineText or DefineFontX in v1. Render text as vector shapes
+using a built-in procedural glyph set.
+
+## 14. PlaceObject2 — Place New vs. Move Existing
+
+First placement: HasCharacter=1, provide CharacterID.
+Update/move: IsMove=1, HasMatrix=1 (CharacterID optional).
+Remove: RemoveObject2 (tag 28).
+
+**Rule:** Track display-list state in the IR emitter to distinguish place-new
+from move-existing.
+
+## 15. 16.16 Fixed-Point Encoding
+
+Scale and rotate fields in MATRIX are stored as signed 16.16 fixed-point
+integers: multiply by 65536, round to nearest signed 32-bit integer.
+
+**Rule:** Always round (not truncate) when converting float to fixed-point.

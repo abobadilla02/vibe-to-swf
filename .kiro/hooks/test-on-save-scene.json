@@ -1,0 +1,16 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Test scene on save",
+      "trigger": "PostFileSave",
+      "description": "Run scene pipeline tests whenever a source file is saved — keeps scene tests green while iterating on generators and lowering passes.",
+      "matcher": "packages/scene/src/.*\\.ts$",
+      "action": {
+        "type": "command",
+        "command": "npm run test -w packages/scene",
+        "timeout": 60
+      }
+    }
+  ]
+}

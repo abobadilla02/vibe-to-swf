@@ -1,0 +1,15 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Spec ID lint",
+      "trigger": "PostFileSave",
+      "description": "Lint spec files for duplicate REQ-/PROP- IDs whenever a spec doc is saved — prevents ID collisions as specs grow.",
+      "matcher": "\\.kiro/specs/.*\\.md$",
+      "action": {
+        "type": "agent",
+        "prompt": "A spec file was just saved. Scan the file for all REQ- and PROP- identifiers (e.g. REQ-HDR-001, PROP-RT-002). Check that every identifier is unique within the file. If any duplicates are found, report them clearly with the line numbers of both occurrences. Also check that section numbering is consistent (no gaps or repeats in the numbered list). Do not modify the file — only report issues."
+      }
+    }
+  ]
+}
