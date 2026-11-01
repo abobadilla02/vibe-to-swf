@@ -90,3 +90,52 @@ Five MCP tools for `packages/mcp-server`:
 ---
 
 _Updated after each phase. See git history for incremental additions._
+
+---
+
+## Phase 2: swf-core Implementation (Tasks 1–8)
+
+### What was built
+
+Implemented the full `packages/swf-core` and `packages/swf-oracle` libraries
+from scratch, following the spec tasks.md exactly.
+
+**86 tests in swf-core, 13 tests in swf-oracle — 99 total, all passing.**
+
+### Spec-driven implementation
+
+The tasks.md spec gave each task a precise demo target with exact expected byte
+values (e.g. ShowFrame = `[0x40, 0x00]`, identity MATRIX = `[0x00]`). This made
+implementation failures immediately obvious and prevented silent regressions.
+
+### Bug caught by spec process
+
+The `minSignedBits` formula in the initial spec (`ceil(log2(maxAbs+1))+1`) was
+subtly wrong: it overcounted for values that are exactly negative powers of 2.
+For example, `minSignedBits([-1])` returned 2 instead of 1, and
+`minSignedBits([-128, 127])` returned 9 instead of 8. The failing tests caught
+this immediately. The fix was an iterative search for the smallest `n` such that
+all values fit in `[-(2^(n-1)), 2^(n-1)-1]`. The spec was updated to match.
+
+### Integration demo (Task 8)
+
+`writeSWF` produced a 745-byte FWS file (`test/fixtures/rain-smoke.swf`) with:
+- A green rectangle `DefineShape` (character ID 1)
+- A 60-frame `DefineSprite` (character ID 2) animating it
+- Golden SHA-256 committed: `eb87b222981d3961570e089263e23527ac1841d15e045fc9d0bbff3c6955b98a`
+
+The file is ready for drag-and-drop into https://ruffle.rs/demo to verify playback.
+
+### Property-based testing with fast-check
+
+Properties PROP-BW-001/002, PROP-RT-001/002/005, PROP-FL-001/002, PROP-DT-001,
+and PROP-OR-001 all pass at 500–1000 runs each. The FileLength property
+(PROP-FL-001/002) was particularly valuable — it verifies the CWS encoding
+doesn't corrupt the uncompressed-length header field even after compression.
+
+### Oracle architecture
+
+`packages/swf-oracle` is fully independent — it imports nothing from
+`packages/swf-core`. Its `parseSwfStructure()` function parses the raw bytes
+independently, providing genuine differential coverage. Any change to the
+encoder that produces structurally invalid output is caught by PROP-OR-001.

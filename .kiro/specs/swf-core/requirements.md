@@ -53,9 +53,9 @@ No ActionScript, no audio, no bitmap, no filter tags in scope.
 - **REQ-BIT-005** The system SHALL support writing and reading unsigned
   fields of width 1–32 bits.
 - **REQ-BIT-006** WHEN computing the minimum bit width for a set of signed
-  integer values, the system SHALL yield:
-  `width = max(1, ceil(log2(max(|v|) + 1)) + 1)` for non-zero sets;
-  `width = 0` when all values are zero.
+  integer values, the system SHALL yield the smallest `n` such that all values
+  fit within `[-(2^(n-1)), 2^(n-1)-1]`; `width = 0` when all values are zero.
+  (Iterative search from n=1 upward; avoids off-by-one at negative powers of 2.)
 - **REQ-BIT-007** WHEN computing the minimum bit width for a set of unsigned
   integer values, the system SHALL yield:
   `width = ceil(log2(max(v) + 1))` for non-zero sets; `width = 0` when all zero.
