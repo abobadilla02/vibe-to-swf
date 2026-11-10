@@ -219,9 +219,13 @@ const simpleMovieArb: fc.Arbitrary<SwfMovie> = fc.record({
     yMin: fc.constant(0),
     yMax: fc.integer({ min: 100, max: 16000 }),
   }),
-  frameCount: fc.integer({ min: 1, max: 100 }),
-  tags: fc.constant([{ tagType: 1 as const }]), // ShowFrame only
-});
+  frameCount: fc.integer({ min: 1, max: 20 }),
+  tags: fc.constant([] as SwfMovie['tags']),
+}).map((m) => ({
+  ...m,
+  // One ShowFrame per frame so the header FrameCount is consistent.
+  tags: Array.from({ length: m.frameCount }, () => ({ tagType: 1 as const })),
+}));
 
 describe('PROP-FL-001: FWS FileLength equals total buffer length', () => {
   it('readUint32LE(bytes, 4) === bytes.byteLength', () => {

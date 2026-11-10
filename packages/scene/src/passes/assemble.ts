@@ -2,6 +2,7 @@ import type {
   DefineShapeTag,
   DefineSpriteTag,
   FillStyle,
+  Matrix,
   PlaceObject2Tag,
   ShapeRecord,
   ShowFrameTag,
@@ -22,7 +23,6 @@ export function assembleMovie(
   canvasWidthPt: number,
   canvasHeightPt: number,
   frameRate: number,
-  frameCount: number,
   swfVersion = 6,
 ): SwfMovie {
   const tags: SwfTag[] = [];
@@ -57,7 +57,9 @@ export function assembleMovie(
       yMin: 0,
       yMax: ptToTwips(canvasHeightPt),
     },
-    frameCount,
+    // The main timeline has exactly one ShowFrame; the animation frames live
+    // inside each layer's DefineSprite, which loops on its own.
+    frameCount: 1,
     tags,
   };
 }
@@ -80,7 +82,7 @@ function makeDefineShape(entry: ShapeEntry): DefineShapeTag {
   ];
 
   return {
-    tagType: 2,
+    tagType: 32,
     shapeId: entry.characterId,
     shapeBounds: { xMin: 0, xMax: wTwips, yMin: 0, yMax: hTwips },
     fillStyles: [fill],
@@ -103,17 +105,13 @@ function makeDefineSprite(layer: LayerIR): DefineSpriteTag {
       const depth = e + 1;
       const isMove = f > 0;
 
-      const po2: PlaceObject2Tag = {
-        tagType: 26,
-        isMove,
-        depth,
-        matrix: {
-          scaleX: inst.scaleX !== 1 ? inst.scaleX : undefined,
-          scaleY: inst.scaleY !== 1 ? inst.scaleY : undefined,
-          translateX: inst.x,
-          translateY: inst.y,
-        },
-      };
+      const matrix: Matrix = { translateX: inst.x, translateY: inst.y };
+      if (inst.scaleX !== 1 || inst.scaleY !== 1) {
+        matrix.scaleX = inst.scaleX;
+        matrix.scaleY = inst.scaleY;
+      }
+
+      const po2: PlaceObject2Tag = { tagType: 26, isMove, depth, matrix };
 
       if (!isMove) {
         po2.characterId = shapeEntry.characterId;

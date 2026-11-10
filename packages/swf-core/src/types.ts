@@ -51,7 +51,7 @@ export type FillStyle = { type: 0x00; color: Rgba };
 /** Line style: stroke width in twips + RGB color. */
 export interface LineStyle {
   width: Twips;
-  color: Rgb;
+  color: Rgba; // DefineShape3 line styles carry alpha
 }
 
 /** Color transform with alpha (CXFORMWITHALPHA). */
@@ -102,7 +102,7 @@ export type ShapeRecord =
 // ─── Tags ──────────────────────────────────────────────────────────────────
 
 export type DefineShapeTag = {
-  tagType: 2;
+  tagType: 32;
   shapeId: number;
   shapeBounds: Rect;
   fillStyles: FillStyle[];

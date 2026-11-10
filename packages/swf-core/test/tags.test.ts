@@ -194,7 +194,7 @@ describe('encodePlaceObject2 / decodePlaceObject2', () => {
 
 describe('encodeDefineShape / decodeDefineShape', () => {
   const greenSquare: DefineShapeTag = {
-    tagType: 2,
+    tagType: 32,
     shapeId: 1,
     shapeBounds: { xMin: 0, xMax: 200, yMin: 0, yMax: 200 },
     fillStyles: [{ type: 0x00, color: { r: 0, g: 255, b: 0, a: 255 } }],
@@ -214,7 +214,7 @@ describe('encodeDefineShape / decodeDefineShape', () => {
     encodeDefineShape(tag, w, 0);
     const r = new BitReader(w.getBytes());
     const { tagType, payloadLength } = decodeTagHeader(r);
-    expect(tagType).toBe(2);
+    expect(tagType).toBe(32);
     return decodeDefineShape(r, payloadLength);
   }
 
@@ -235,7 +235,7 @@ describe('encodeDefineShape / decodeDefineShape', () => {
 
   it('open path produces a warning diagnostic', () => {
     const open: DefineShapeTag = {
-      tagType: 2,
+      tagType: 32,
       shapeId: 2,
       shapeBounds: { xMin: 0, xMax: 100, yMin: 0, yMax: 100 },
       fillStyles: [{ type: 0x00, color: { r: 255, g: 0, b: 0, a: 255 } }],
@@ -254,7 +254,7 @@ describe('encodeDefineShape / decodeDefineShape', () => {
 
   it('round-trips a shape with a curved edge', () => {
     const curvedShape: DefineShapeTag = {
-      tagType: 2,
+      tagType: 32,
       shapeId: 3,
       shapeBounds: { xMin: 0, xMax: 100, yMin: 0, yMax: 100 },
       fillStyles: [{ type: 0x00, color: { r: 0, g: 0, b: 255, a: 255 } }],

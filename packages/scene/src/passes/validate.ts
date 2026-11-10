@@ -1,4 +1,4 @@
-import Ajv from 'ajv';
+import { Ajv } from 'ajv';
 import type { Diagnostic } from '@vts/swf-core';
 import type { SceneSpec } from '../schema/types.js';
 
@@ -61,7 +61,7 @@ export function validateSceneSpec(json: unknown): {
 } {
   const valid = validate(json);
   if (valid) {
-    return { spec: json as SceneSpec, diagnostics: [] };
+    return { spec: json as unknown as SceneSpec, diagnostics: [] };
   }
 
   const diagnostics: Diagnostic[] = (validate.errors ?? []).map((err) => ({

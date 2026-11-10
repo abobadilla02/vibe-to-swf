@@ -124,3 +124,23 @@ Scale and rotate fields in MATRIX are stored as signed 16.16 fixed-point
 integers: multiply by 65536, round to nearest signed 32-bit integer.
 
 **Rule:** Always round (not truncate) when converting float to fixed-point.
+
+## 16. Shape Tag Version Determines Color Format
+
+`DefineShape` (tag 2) and `DefineShape2` (tag 22) store fill and line colors
+as **RGB**. Only `DefineShape3` (tag 32) and later store **RGBA**.
+
+**Rule:** The writer emits `DefineShape3` (tag 32) for every shape, because the
+pipeline uses alpha. Never write 4-byte colors into tag 2 or 22; a conforming
+parser would read the alpha byte as the next field and corrupt the shape.
+Round-trip tests cannot catch this (the codec is symmetric), so the independent
+oracle must walk shape records itself.
+
+## 17. Header FrameCount Is the Main-Timeline Frame Count
+
+The header `FrameCount` is the number of `ShowFrame` tags on the **main**
+timeline, not the length of any sprite animation.
+
+**Rule:** Animations live inside `DefineSprite` and loop on their own, so a
+scene compiled to one sprite per layer has header `FrameCount = 1`. `writeSWF`
+warns with `FRAME_COUNT_MISMATCH`, and the oracle errors, when they disagree.

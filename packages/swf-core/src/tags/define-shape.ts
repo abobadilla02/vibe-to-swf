@@ -46,11 +46,12 @@ function encodeLineStyle(ls: LineStyle, w: BitWriter): void {
   w.writeUI8(ls.color.r);
   w.writeUI8(ls.color.g);
   w.writeUI8(ls.color.b);
+  w.writeUI8(ls.color.a);
 }
 
 function decodeLineStyle(r: BitReader): LineStyle {
   const width = r.readUI16LE();
-  const color = { r: r.readUI8(), g: r.readUI8(), b: r.readUI8() };
+  const color = { r: r.readUI8(), g: r.readUI8(), b: r.readUI8(), a: r.readUI8() };
   return { width, color };
 }
 
@@ -277,7 +278,7 @@ export function encodeDefineShape(
   w: BitWriter,
   tagIndex = 0,
 ): Diagnostic[] {
-  const lengthOffset = encodeLongTagHeader(2, w);
+  const lengthOffset = encodeLongTagHeader(32, w);
   const payloadStart = w.currentOffset;
 
   // ShapeID
@@ -416,5 +417,5 @@ export function decodeDefineShape(
     }
   }
 
-  return { tagType: 2, shapeId, shapeBounds, fillStyles, lineStyles, records };
+  return { tagType: 32, shapeId, shapeBounds, fillStyles, lineStyles, records };
 }

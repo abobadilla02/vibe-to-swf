@@ -35,7 +35,11 @@ describe('parseSwfStructure — FWS', () => {
   });
 
   it('reports correct frameCount', () => {
-    const movie: SwfMovie = { ...MINIMAL_MOVIE, frameCount: 3 };
+    const movie: SwfMovie = {
+      ...MINIMAL_MOVIE,
+      frameCount: 3,
+      tags: [{ tagType: 1 }, { tagType: 1 }, { tagType: 1 }],
+    };
     const { bytes } = writeSWF(movie, { format: 'fws' });
     const result = parseSwfStructure(bytes!);
     expect(result.structure?.frameCount).toBe(3);
@@ -134,9 +138,12 @@ describe('PROP-OR-001: writeSWF FWS output always passes oracle', () => {
       yMin: fc.constant(0),
       yMax: fc.integer({ min: 100, max: 16000 }),
     }),
-    frameCount: fc.integer({ min: 1, max: 100 }),
-    tags: fc.constant([{ tagType: 1 as const }]),
-  });
+    frameCount: fc.integer({ min: 1, max: 20 }),
+    tags: fc.constant([] as SwfMovie['tags']),
+  }).map((m) => ({
+    ...m,
+    tags: Array.from({ length: m.frameCount }, () => ({ tagType: 1 as const })),
+  }));
 
   it('parseSwfStructure succeeds for all valid movies', () => {
     fc.assert(
@@ -150,5 +157,62 @@ describe('PROP-OR-001: writeSWF FWS output always passes oracle', () => {
       }),
       { numRuns: 500 },
     );
+  });
+});
+
+// ─── Deep checks: DefineShape3 record stream and header FrameCount ───────────
+
+describe('parseSwfStructure — DefineShape3 and FrameCount checks', () => {
+  const square = (withEnd: boolean): SwfMovie => ({
+    version: 6,
+    frameRate: 24,
+    frameSize: { xMin: 0, xMax: 1000, yMin: 0, yMax: 1000 },
+    frameCount: 1,
+    tags: [
+      {
+        tagType: 32,
+        shapeId: 1,
+        shapeBounds: { xMin: 0, xMax: 200, yMin: 0, yMax: 200 },
+        fillStyles: [{ type: 0x00, color: { r: 0, g: 255, b: 0, a: 255 } }],
+        lineStyles: [{ width: 20, color: { r: 255, g: 0, b: 0, a: 255 } }],
+        records: [
+          { type: 'styleChange', moveTo: { x: 0, y: 0 }, fillStyle1: 1, lineStyle: 1 },
+          { type: 'straightEdge', deltaX: 200, deltaY: 0 },
+          { type: 'straightEdge', deltaX: 0, deltaY: 200 },
+          { type: 'straightEdge', deltaX: -200, deltaY: 0 },
+          { type: 'straightEdge', deltaX: 0, deltaY: -200 },
+          ...(withEnd ? [{ type: 'end' as const }] : []),
+        ],
+      },
+      { tagType: 1 },
+    ],
+  });
+
+  it('a well-formed shape (fill + line style) passes the independent record walk', () => {
+    const { bytes } = writeSWF(square(true), { format: 'fws' });
+    const result = parseSwfStructure(bytes!);
+    expect(result.errors).toEqual([]);
+    expect(result.ok).toBe(true);
+  });
+
+  it('a shape missing its EndShapeRecord is rejected', () => {
+    const { bytes } = writeSWF(square(false), { format: 'fws' });
+    const result = parseSwfStructure(bytes!);
+    expect(result.ok).toBe(false);
+    expect(result.errors.some((e) => e.includes('DefineShape3'))).toBe(true);
+  });
+
+  it('a header FrameCount that disagrees with the ShowFrame count is rejected', () => {
+    const { bytes } = writeSWF(MINIMAL_MOVIE, { format: 'fws' });
+    const corrupt = new Uint8Array(bytes!);
+    corrupt[12] = 60; // frameCount low byte (8 header + 1 RECT + 2 frameRate + 1)
+    const result = parseSwfStructure(corrupt);
+    expect(result.ok).toBe(false);
+    expect(result.errors.some((e) => e.includes('FrameCount'))).toBe(true);
+  });
+
+  it('writeSWF warns when frameCount disagrees with ShowFrame count', () => {
+    const r = writeSWF({ ...MINIMAL_MOVIE, frameCount: 60 }, { format: 'fws' });
+    expect(r.diagnostics.some((d) => d.code === 'FRAME_COUNT_MISMATCH')).toBe(true);
   });
 });

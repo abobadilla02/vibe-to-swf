@@ -71,6 +71,87 @@ function skipRect(buf: Uint8Array, byteOffset: number): number {
   return byteOffset + totalBytes;
 }
 
+/**
+ * Independently walk a DefineShape3 (tag 32) payload and verify that the
+ * style arrays and SHAPERECORD stream consume exactly the payload length.
+ * Returns an error string, or null if the shape is well-formed.
+ *
+ * Supports only what swf-core emits: solid RGBA fills, RGBA line styles, and
+ * StyleChange/StraightEdge/CurvedEdge/End records (no new-styles records).
+ */
+function checkDefineShape3(buf: Uint8Array, start: number, end: number): string | null {
+  let pos = start + 2; // ShapeId
+  pos = skipRect(buf, pos);
+
+  let fillCount = buf[pos++]!;
+  if (fillCount === 0xff) {
+    fillCount = readUI16LE(buf, pos);
+    pos += 2;
+  }
+  for (let i = 0; i < fillCount; i++) {
+    const type = buf[pos++]!;
+    if (type !== 0x00) return `unsupported fill style type 0x${type.toString(16)}`;
+    pos += 4; // RGBA
+  }
+
+  let lineCount = buf[pos++]!;
+  if (lineCount === 0xff) {
+    lineCount = readUI16LE(buf, pos);
+    pos += 2;
+  }
+  pos += lineCount * 6; // width UI16 + RGBA
+
+  const bitsByte = buf[pos++]!;
+  const numFillBits = bitsByte >>> 4;
+  const numLineBits = bitsByte & 0x0f;
+
+  let bit = pos * 8;
+  const limit = end * 8;
+  const read = (n: number): number => {
+    let v = 0;
+    for (let i = 0; i < n; i++) {
+      if (bit >= limit) throw new RangeError('shape records overrun payload');
+      v = (v << 1) | ((buf[bit >>> 3]! >>> (7 - (bit & 7))) & 1);
+      bit++;
+    }
+    return v;
+  };
+
+  try {
+    for (;;) {
+      if (read(1) === 0) {
+        const newStyles = read(1);
+        const lineStyle = read(1);
+        const fill1 = read(1);
+        const fill0 = read(1);
+        const moveTo = read(1);
+        if (!(newStyles | lineStyle | fill1 | fill0 | moveTo)) break; // EndShapeRecord
+        if (newStyles) return 'StateNewStyles is not supported by the oracle';
+        if (moveTo) read(2 * read(5));
+        if (fill0) read(numFillBits);
+        if (fill1) read(numFillBits);
+        if (lineStyle) read(numLineBits);
+      } else {
+        const straight = read(1);
+        const nb = read(4) + 2;
+        if (straight) {
+          read(read(1) ? 2 * nb : 1 + nb);
+        } else {
+          read(4 * nb);
+        }
+      }
+    }
+  } catch (e) {
+    return e instanceof Error ? e.message : String(e);
+  }
+
+  const consumed = Math.ceil(bit / 8);
+  if (consumed !== end) {
+    return `shape records end at byte ${consumed} but payload ends at byte ${end}`;
+  }
+  return null;
+}
+
 // ─── Main validator ─────────────────────────────────────────────────────────
 
 /**
@@ -205,12 +286,27 @@ export function parseSwfStructure(bytes: Uint8Array): OracleResult {
     }
 
     tags.push({ tagType, payloadLength, offset: tagOffset });
+
+    if (tagType === 32) {
+      const shapeError = checkDefineShape3(working, cursor, cursor + payloadLength);
+      if (shapeError !== null) {
+        errors.push(`DefineShape3 at offset ${tagOffset}: ${shapeError}`);
+      }
+    }
+
     cursor += payloadLength;
 
     if (tagType === 0) {
       // End tag — stop
       break;
     }
+  }
+
+  const showFrames = tags.filter((t) => t.tagType === 1).length;
+  if (showFrames !== frameCount) {
+    errors.push(
+      `Header FrameCount is ${frameCount} but the main timeline has ${showFrames} ShowFrame tag(s)`,
+    );
   }
 
   const structure: SwfStructure = {

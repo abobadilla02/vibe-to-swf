@@ -44,7 +44,7 @@ function encodeTag(
   diags: Diagnostic[],
 ): void {
   switch (tag.tagType) {
-    case 2:
+    case 32:
       diags.push(...encodeDefineShape(tag, w, tagIndex));
       break;
     case 39:
@@ -119,6 +119,17 @@ export function writeSWF(movie: SwfMovie, options: WriteOptions): WriteResult {
   // 9. Encode all tags
   for (let i = 0; i < movie.tags.length; i++) {
     encodeTag(movie.tags[i]!, w, i, diags);
+  }
+
+  // The header FrameCount must equal the number of main-timeline ShowFrames.
+  const showFrames = movie.tags.filter((t) => t.tagType === 1).length;
+  if (showFrames !== movie.frameCount) {
+    diags.push({
+      severity: 'warning',
+      code: 'FRAME_COUNT_MISMATCH',
+      message: `frameCount is ${movie.frameCount} but the main timeline has ${showFrames} ShowFrame tag(s)`,
+      path: '/frameCount',
+    });
   }
 
   // Stop if any error was encountered during tag encoding

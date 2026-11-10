@@ -68,7 +68,7 @@ export function encodeDefineSprite(
         diags.push({
           severity: 'warning',
           code: 'UNKNOWN_SPRITE_TAG',
-          message: `Unknown sprite tag type ${inner.tagType} — skipped`,
+          message: `Unknown sprite tag type ${(inner as { tagType: number }).tagType} — skipped`,
           path: `/tags/${tagIndex}/tags/${i}`,
         });
     }

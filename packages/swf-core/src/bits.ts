@@ -172,7 +172,7 @@ export class BitWriter {
     this.writeUI32LE(v >>> 0);
   }
 
-  writeBytes(bytes: Uint8Array | number[]): void {
+  writeBytes(bytes: Iterable<number>): void {
     this.alignByte();
     for (const b of bytes) {
       this._buf.push(b & 0xff);

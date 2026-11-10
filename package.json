@@ -4,6 +4,9 @@
   "version": "0.0.1",
   "description": "Flash authoring, resurrected. Compile natural-language prompts to binary SWF files.",
   "license": "MIT",
+  "devDependencies": {
+    "@types/node": "26.6.6"
+  },
   "workspaces": [
     "packages/*",
     "apps/*",

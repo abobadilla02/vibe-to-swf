@@ -130,15 +130,15 @@ No ActionScript, no audio, no bitmap, no filter tags in scope.
 
 ## 7. DefineShape and SHAPERECORDs
 
-- **REQ-SHP-001** The system SHALL encode a DefineShape (tag 2) record with:
+- **REQ-SHP-001** The system SHALL encode a DefineShape3 (tag 32) record with:
   ShapeID (UI16), ShapeBounds (RECT), SHAPEWITHSTYLE payload.
 - **REQ-SHP-002** A SHAPEWITHSTYLE SHALL contain: FillStyleCount (UI8;
   if 255, FillStyleCountExtended UI16), FILLSTYLEARRAY, LineStyleCount (UI8),
   LINESTYLEARRAY, NumFillBits (4b), NumLineBits (4b), SHAPERECORD sequence.
 - **REQ-SHP-003** The system SHALL support FILLSTYLE type 0x00 (solid fill)
   with an RGBA color.
-- **REQ-SHP-004** The system SHALL support LINESTYLE with width (UI16 in
-  twips) and RGB color.
+- **REQ-SHP-004** The system SHALL support LINESTYLE (DefineShape3: RGBA) with width (UI16 in
+  twips) and RGBA color.
 - **REQ-SHP-005** The system SHALL encode StyleChangeRecords with: TypeFlag=0,
   StraightFlag=0, state flags (StateNewStyles, StateLineStyle, StateFillStyle1,
   StateFillStyle0, StateMoveTo), then conditional fields.

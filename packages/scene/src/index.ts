@@ -95,7 +95,6 @@ export function compile(
     spec.canvas.width,
     spec.canvas.height,
     spec.frameRate,
-    spec.frameCount,
     options.swfVersion ?? 6,
   );
 

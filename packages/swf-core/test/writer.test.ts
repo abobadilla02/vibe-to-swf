@@ -121,7 +121,7 @@ describe('Integration: 60-frame digital-rain SWF', () => {
   const DROP_SPEED = 40;   // twips per frame
 
   const dropShape: DefineShapeTag = {
-    tagType: 2,
+    tagType: 32,
     shapeId: 1,
     shapeBounds: { xMin: 0, xMax: DROP_WIDTH, yMin: 0, yMax: DROP_HEIGHT },
     fillStyles: [{ type: 0x00, color: { r: 0, g: 255, b: 0, a: 255 } }],
@@ -198,10 +198,10 @@ describe('Integration: 60-frame digital-rain SWF', () => {
     mkdirSync(fixtureDir, { recursive: true });
     writeFileSync(new URL('./fixtures/rain-smoke.swf', import.meta.url), bytes);
 
-// GOLDEN SHA-256: eb87b222981d3961570e089263e23527ac1841d15e045fc9d0bbff3c6955b98a
+// GOLDEN SHA-256: 2b609869d4d78ef75c92c81703bb1eb9807dff8c02c6762f14803a517776fc3b
     // Update intentionally only when the SWF binary format changes.
     const RAIN_SMOKE_GOLDEN_HASH =
-      'eb87b222981d3961570e089263e23527ac1841d15e045fc9d0bbff3c6955b98a';
+      '2b609869d4d78ef75c92c81703bb1eb9807dff8c02c6762f14803a517776fc3b';
     const hash = createHash('sha256').update(bytes).digest('hex');
     expect(hash).toBe(RAIN_SMOKE_GOLDEN_HASH);
   });
