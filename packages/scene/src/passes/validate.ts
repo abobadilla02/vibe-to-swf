@@ -1,27 +1,25 @@
 import { Ajv, type ErrorObject } from 'ajv';
 import type { Diagnostic } from '@vts/swf-core';
 import type { SceneSpec } from '../schema/types.js';
+import { SCENE_LIMITS, SCENE_VOCABULARY } from '../schema/vocabulary.js';
 
 const ajv = new Ajv({ allErrors: true, strict: false });
 
-// ─── Limits (keep output size and compile time bounded) ──────────────────────
+// ─── Limits and vocabulary come from schema/vocabulary.ts ────────────────────
 
-const MAX_FRAMES = 1200;
-const MAX_ELEMENTS_PER_LAYER = 5000;
-const MAX_TOTAL_PLACEMENTS = 200_000; // sum over layers of elements * frames
-const MAX_SHAPE_DIMENSION_PT = 1000; // keeps every edge delta within 17 bits
+const MAX_FRAMES = SCENE_LIMITS.maxFrames;
+const MAX_ELEMENTS_PER_LAYER = SCENE_LIMITS.maxElementsPerLayer;
+const MAX_TOTAL_PLACEMENTS = SCENE_LIMITS.maxTotalPlacements;
+const MAX_SHAPE_DIMENSION_PT = SCENE_LIMITS.maxShapeDimensionPt;
 
 // ─── Schema ──────────────────────────────────────────────────────────────────
 
 const number = { type: 'number' };
-const positive = { type: 'number', exclusiveMinimum: 0 };
 const shapeLength = { type: 'number', exclusiveMinimum: 0, maximum: MAX_SHAPE_DIMENSION_PT };
 const elementCount = { type: 'integer', minimum: 1, maximum: MAX_ELEMENTS_PER_LAYER };
 
-const EASINGS = ['linear', 'easeIn', 'easeOut', 'easeInOut', 'pulse'];
-const ANIMATE_PROPERTIES = [
-  'opacity', 'scale', 'scaleX', 'scaleY', 'rotate', 'translateX', 'translateY',
-];
+const EASINGS = [...SCENE_VOCABULARY.easings];
+const ANIMATE_PROPERTIES = [...SCENE_VOCABULARY.animateProperties];
 
 const animateItem = {
   type: 'object',
@@ -32,7 +30,7 @@ const animateItem = {
     to: number,
     easing: { type: 'string', enum: EASINGS },
     cycle: { type: 'boolean' },
-    cycles: { type: 'integer', minimum: 1, maximum: 64 },
+    cycles: { type: 'integer', minimum: 1, maximum: SCENE_LIMITS.maxCycles },
   },
   additionalProperties: false,
 };
@@ -40,7 +38,7 @@ const animateItem = {
 // One animation, or an array of up to 8 applied together.
 const animate = {
   if: { type: 'array' },
-  then: { type: 'array', minItems: 1, maxItems: 8, items: animateItem },
+  then: { type: 'array', minItems: 1, maxItems: SCENE_LIMITS.maxAnimationsPerParam, items: animateItem },
   else: animateItem,
 };
 
@@ -48,8 +46,8 @@ const gridParams = {
   type: 'object',
   required: ['cols', 'rows', 'spacingX', 'spacingY'],
   properties: {
-    cols: { type: 'integer', minimum: 1, maximum: 200 },
-    rows: { type: 'integer', minimum: 1, maximum: 200 },
+    cols: { type: 'integer', minimum: 1, maximum: SCENE_LIMITS.maxGridDimension },
+    rows: { type: 'integer', minimum: 1, maximum: SCENE_LIMITS.maxGridDimension },
     spacingX: number,
     spacingY: number,
     offsetX: number,
@@ -99,60 +97,81 @@ const scatterParams = {
   },
 };
 
+/**
+ * Unknown keys are errors, not silently ignored. A misspelled optional field
+ * (say `offsetx`) would otherwise be dropped and produce a wrong animation with
+ * no feedback; as an error it comes back to the author (or the LLM) with the
+ * exact JSON Pointer to repair.
+ */
+const strict = <T extends object>(schema: T) => ({ ...schema, additionalProperties: false });
+
+const fill = { type: 'string', pattern: '^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$' };
+
+/** One shape type: its own property list, so e.g. a rect cannot carry a `radius`. */
+const shapeVariant = (type: string, props: Record<string, object>, required: string[]) => ({
+  if: { properties: { type: { const: type } }, required: ['type'] },
+  then: strict({
+    required,
+    properties: { type: { type: 'string' }, fill, ...props },
+  }),
+});
+
 const shapeSchema = {
   type: 'object',
   required: ['type', 'fill'],
   properties: {
-    type: { type: 'string', enum: ['rect', 'circle', 'ring'] },
-    fill: { type: 'string', pattern: '^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$' },
-    width: shapeLength,
-    height: shapeLength,
-    radius: shapeLength,
-    outerRadius: shapeLength,
-    innerRadius: shapeLength,
-    startAngle: number,
-    sweep: { type: 'number', exclusiveMinimum: 0, maximum: 360 },
+    type: { type: 'string', enum: [...SCENE_VOCABULARY.shapes] },
+    fill,
   },
   allOf: [
-    { if: { properties: { type: { const: 'rect' } }, required: ['type'] }, then: { required: ['width', 'height'] } },
-    { if: { properties: { type: { const: 'circle' } }, required: ['type'] }, then: { required: ['radius'] } },
-    { if: { properties: { type: { const: 'ring' } }, required: ['type'] }, then: { required: ['outerRadius', 'innerRadius'] } },
+    shapeVariant('rect', { width: shapeLength, height: shapeLength }, ['width', 'height']),
+    shapeVariant('circle', { radius: shapeLength }, ['radius']),
+    shapeVariant(
+      'ring',
+      {
+        outerRadius: shapeLength,
+        innerRadius: shapeLength,
+        startAngle: number,
+        sweep: { type: 'number', exclusiveMinimum: 0, maximum: 360 },
+      },
+      ['outerRadius', 'innerRadius'],
+    ),
   ],
 };
 
 const forGenerator = (generator: string, params: object) => ({
   if: { properties: { generator: { const: generator } }, required: ['generator'] },
-  then: { properties: { params } },
+  then: { properties: { params: strict(params) } },
 });
 
-const SCENE_SPEC_SCHEMA = {
+const SCENE_SPEC_SCHEMA = strict({
   type: 'object',
   required: ['version', 'seed', 'canvas', 'frameRate', 'frameCount', 'layers'],
   properties: {
     version: { type: 'string', const: '1.0' },
     seed: { type: 'integer' },
-    canvas: {
+    canvas: strict({
       type: 'object',
       required: ['width', 'height'],
       properties: {
-        width: { type: 'number', exclusiveMinimum: 0, maximum: 4000 },
-        height: { type: 'number', exclusiveMinimum: 0, maximum: 4000 },
+        width: { type: 'number', exclusiveMinimum: 0, maximum: SCENE_LIMITS.maxCanvasPt },
+        height: { type: 'number', exclusiveMinimum: 0, maximum: SCENE_LIMITS.maxCanvasPt },
       },
-    },
-    frameRate: { type: 'number', exclusiveMinimum: 0, maximum: 120 },
+    }),
+    frameRate: { type: 'number', exclusiveMinimum: 0, maximum: SCENE_LIMITS.maxFrameRate },
     frameCount: { type: 'integer', minimum: 1, maximum: MAX_FRAMES },
     layers: {
       type: 'array',
       minItems: 1,
-      maxItems: 32,
-      items: {
+      maxItems: SCENE_LIMITS.maxLayers,
+      items: strict({
         type: 'object',
         required: ['id', 'generator', 'params', 'shape'],
         properties: {
           id: { type: 'string', minLength: 1 },
           generator: {
             type: 'string',
-            enum: ['grid', 'particle-stream', 'wave', 'scatter'],
+            enum: [...SCENE_VOCABULARY.generators],
           },
           params: { type: 'object' },
           shape: shapeSchema,
@@ -163,10 +182,10 @@ const SCENE_SPEC_SCHEMA = {
           forGenerator('wave', waveParams),
           forGenerator('scatter', scatterParams),
         ],
-      },
+      }),
     },
   },
-};
+});
 
 const validate = ajv.compile(SCENE_SPEC_SCHEMA);
 

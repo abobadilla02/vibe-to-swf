@@ -114,3 +114,55 @@ describe('validateSceneSpec — repairable diagnostics', () => {
     }
   });
 });
+
+describe('validateSceneSpec — unknown keys are repairable errors', () => {
+  const grid = (params: object = {}, shape: object = { type: 'rect', width: 5, height: 5, fill: '#ffffff' }) =>
+    gridLayer({ params: { cols: 1, rows: 1, spacingX: 1, spacingY: 1, ...params }, shape });
+
+  it('reports a misspelled optional param at its own pointer instead of ignoring it', () => {
+    const { diagnostics } = validateSceneSpec(base(grid({ offsetx: 10 })));
+    expect(diagnostics).toEqual([
+      expect.objectContaining({ code: 'SCHEMA_VIOLATION', path: '/layers/0/params/offsetx' }),
+    ]);
+    expect(diagnostics[0]!.message).toContain('additional properties');
+  });
+
+  it('rejects unknown keys at the root, canvas, layer and shape', () => {
+    expect(paths({ ...base(grid()), comment: 'hi' })).toContain('/comment');
+    expect(paths(base(grid(), { canvas: { width: 10, height: 10, depth: 3 } }))).toContain('/canvas/depth');
+    expect(paths(base({ ...grid(), blendMode: 'add' }))).toContain('/layers/0/blendMode');
+    expect(
+      paths(base(grid({}, { type: 'rect', width: 5, height: 5, fill: '#ffffff', radius: 3 }))),
+    ).toContain('/layers/0/shape/radius');
+  });
+
+  it('keeps shape fields per type: a circle cannot carry width, a ring cannot carry radius', () => {
+    expect(paths(base(grid({}, { type: 'circle', radius: 4, width: 2, fill: '#ffffff' })))).toContain(
+      '/layers/0/shape/width',
+    );
+    expect(
+      paths(base(grid({}, { type: 'ring', outerRadius: 9, innerRadius: 4, radius: 3, fill: '#ffffff' }))),
+    ).toContain('/layers/0/shape/radius');
+  });
+
+  it('rejects parameters that belong to a different generator', () => {
+    const layer = gridLayer({
+      generator: 'wave',
+      params: { count: 3, axis: 'y', amplitude: 1, frequency: 1, speed: 1, baseY: 1, spacingX: 1, cols: 2 },
+    });
+    expect(paths(base(layer))).toContain('/layers/0/params/cols');
+  });
+
+  it('rejects unknown keys inside an animation', () => {
+    const layer = grid({
+      animate: { property: 'rotate', from: 0, to: 1, easing: 'linear', speed: 3 },
+    });
+    expect(paths(base(layer))).toContain('/layers/0/params/animate/speed');
+  });
+
+  it('does not raise noise for a shape with an unknown type', () => {
+    const found = paths(base(grid({}, { type: 'star', fill: '#ffffff' })));
+    expect(found).toContain('/layers/0/shape/type');
+    expect(found.filter((p) => p.startsWith('/layers/0/shape')).length).toBe(1);
+  });
+});

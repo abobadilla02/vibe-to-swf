@@ -236,3 +236,84 @@ circle/ring through the real encoder.
   but other engines could differ in the last bit; rounding to 16.16 fixed-point
   makes a visible difference very unlikely, not impossible. A determinism test
   across engines is still to do.
+
+---
+
+## Phase 5: studio-app spec (2026-11-01)
+
+Wrote `requirements.md`, `design.md` and `tasks.md` for `studio-app` before any
+code. Researching first showed that several `tech.md` assumptions had expired:
+Claude 3.5 Sonnet v2 is retiring on Bedrock before the deadline, Sonnet 5.5 does
+not allow forced tool choice, `nodejs26.x` is a Lambda preview, and API Gateway's
+29s timeout is too tight for a repair loop. The spec records each change in a
+decision table and designs around them (plain JSON plus our own validator and
+repair loop, Lambda Function URL, configurable model id). Reading `scene` for the
+spec also exposed that `compile()` imported `node:crypto`, which would have broken
+the in-browser compile the architecture requires.
+
+---
+
+## Phase 5 (implementation): generate service, Bedrock prompt, browser-safe compile
+
+### What was built
+
+`services/generate` (`@vts/generate`): a prompt builder generated from the
+validator's own vocabulary, a JSON extractor, a repair-loop orchestrator, a
+Bedrock Converse client, and a Lambda handler for Function URL or API Gateway
+events. The orchestrator takes the model as an injected interface, so its
+behavior is tested with a scripted fake and no network. Totals: 299 tests
+(91 swf-core, 17 oracle, 96 scene, 95 generate) plus a clean `tsc -b`.
+
+### Spec decisions that paid off
+
+- **Repair loop driven by our own diagnostics.** Because every error carries a
+  JSON Pointer, the model is told `{"path":"/frameCount", ...}` and fixes its own
+  object. Tests cover repair after bad JSON, a schema error, a semantic error, a
+  truncated reply and a throwing compile.
+- **Soundness as a property.** For random model replies (garbage, mutated specs,
+  random JSON), any spec returned as success validates and compiles cleanly, the
+  hash matches, and the number of model calls never exceeds the budget.
+- **Append-only conversation as a property.** Each call sees the previous
+  history unchanged plus one reply and one repair, with provider reasoning blocks
+  replayed verbatim (Sonnet 5.5 rejects edited history).
+
+### What review and tooling found that tests did not
+
+1. **`compile()` imported `node:crypto`**, so the in-browser compile the
+   architecture requires would have failed. Fixed with a pure SHA-256 that is
+   checked against `node:crypto` (FIPS vectors, padding boundaries, 500 random
+   inputs, a 3 MB buffer), plus a test that fails if any source file in
+   `scene` or `swf-core` imports a Node built-in. All golden hashes were
+   unchanged, which proves the swap.
+2. **The schema ignored unknown keys.** A misspelled optional field (`offsetx`)
+   was silently dropped and produced a wrong animation with no feedback. The
+   scripted-model test for the "unsupported" escape hatch exposed it. The schema
+   is now strict at every level, with shape fields checked per type.
+3. **Types had drifted from the validator.** `GridParams.animate` was still a
+   single object after arrays were supported, because a parallel edit was lost.
+   Vitest strips types and `tsc -b` only covers `src`, so nothing noticed. A new
+   `tsconfig.tests.json` and `npm run check` now type-check tests too, and it
+   immediately found one more stale test arbitrary.
+4. **A drift guard between prompt and schema.** The vocabulary and limits live
+   in one file; a compile-time check fails the build if they diverge from the
+   TypeScript unions, and a test fails if the prompt omits any item.
+
+### Research that changed the design
+
+Reading AWS docs before writing code showed that Claude 3.5 Sonnet v2 is retiring
+on Bedrock before the deadline, that the replacement (Sonnet 5.5) must be called
+through an inference profile and does not allow forced tool choice, and that
+`nodejs26.x` on Lambda is still a preview. Each is recorded in the
+studio-app spec's decision table and in `tech.md`.
+
+### Not verified (be explicit in the write-up)
+
+- **No live Bedrock call has been made.** The request shape (Converse, text
+  blocks, `maxTokens`, optional `additionalModelRequestFields`) follows the AWS
+  API, and the model ID comes from a secondary source, so it is configurable. The
+  smoke script `npm run smoke -w services/generate -- "<prompt>"` is written for
+  you to run with your own credentials; it costs a few cents.
+- Adaptive-thinking latency and token use on Sonnet 5.5 are unmeasured. If it is
+  slow, `BEDROCK_EXTRA_FIELDS` can carry an effort setting once confirmed live.
+- The root `package.json` says Node >= 26 while this machine runs 24.15; tests
+  pass on 24. Align `engines` with the Lambda runtime decision.

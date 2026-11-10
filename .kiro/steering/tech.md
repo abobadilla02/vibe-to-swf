@@ -61,12 +61,23 @@ All cross-package imports use the `@vts/` scope prefix.
 
 ## LLM
 
-- Primary model: `anthropic.claude-3-5-sonnet-20241022-v2:0` via AWS Bedrock.
+- Primary model: Claude Sonnet 5.5 via AWS Bedrock, called through the
+  inference profile `global.anthropic.claude-sonnet-5-5` (the bare model ID is
+  refused by the runtime endpoint). The ID is configuration (`BEDROCK_MODEL_ID`).
+  Claude 3.5 Sonnet v2 is retired on Bedrock and must not be used.
+- Do not rely on forced tool choice or provider structured-output features:
+  Sonnet 5.5 on Bedrock allows tool choice `auto`/`none` only. Ask for one JSON
+  object as plain text, parse it ourselves, and validate it.
 - The LLM emits **only Scene Spec JSON**. It never emits coordinates, tag
   structures, or binary data.
-- System prompt enforces strict JSON output with schema reference.
-- All LLM responses are validated against the Scene Spec JSON Schema before
-  entering the pipeline.
+- System prompt is generated from the validator's own vocabulary and limits so
+  it cannot drift from the schema.
+- All LLM responses are validated (schema, semantic rules, trial compile) before
+  they are returned. Failures go back to the model as JSON Pointer diagnostics
+  for a bounded number of repair attempts. Conversations are append-only.
+- Lambda runs `nodejs24.x` until `nodejs26.x` reaches GA (it is a public preview
+  with no SLA; the identifier will not change). It is reached through a Function
+  URL, not API Gateway, to avoid the 29s integration timeout.
 
 ## Auth (Studio → Generate Lambda)
 

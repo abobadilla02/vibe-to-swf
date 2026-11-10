@@ -186,3 +186,30 @@ and the `compile()` pure function.
 - **PROP-GEO-002** The segment count is minimal: one fewer segment exceeds the tolerance.
 - **PROP-GEO-003** For every generated circle and ring (any radius, sweep and
   start angle), the emitted records form closed paths under swf-core's validator.
+
+---
+
+## 11. Strict Validation and Portability (added with studio-app)
+
+- **REQ-VAL-004** Unknown keys SHALL be errors at every level (root, canvas,
+  layer, params, shape, animation), reported at the JSON Pointer of the unknown
+  key, so a misspelled optional field is repaired instead of silently ignored.
+- **REQ-VAL-005** Shape fields SHALL be checked per shape type: a rect cannot
+  carry `radius`, a circle cannot carry `width`, a ring cannot carry `radius`.
+- **REQ-VAL-006** Generator params SHALL be checked per generator; parameters of
+  another generator are unknown keys.
+- **REQ-PORT-001** `compile()` and everything it imports SHALL NOT use Node
+  built-ins. SHA-256 is implemented in TypeScript and equals `node:crypto`.
+- **REQ-PORT-002** The vocabulary (generators, shapes, animation properties,
+  easings) and numeric limits SHALL be defined once in `schema/vocabulary.ts`
+  and consumed by the validator, the LLM prompt and the tests. A compile-time
+  check SHALL fail the build if the vocabulary and the TypeScript unions diverge.
+- **REQ-PORT-003** Demo A and Demo B SHALL be exported as `DEMO_A`, `DEMO_B` and
+  `EXAMPLES`.
+- **PROP-PORT-001** For all byte arrays, `sha256Hex` equals `node:crypto` SHA-256.
+
+### Known limit
+
+The `wave` generator requires `axis` but implements vertical displacement only;
+`"x"` behaves like `"y"`. Prompts tell the model to use `"y"`. Either implement
+horizontal waves or drop the parameter.

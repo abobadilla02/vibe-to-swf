@@ -43,7 +43,7 @@ export interface GridParams {
   spacingY: number;
   offsetX?: number;
   offsetY?: number;
-  animate?: AnimateSpec;
+  animate?: AnimateInput;
 }
 
 export interface ParticleStreamParams {
@@ -72,7 +72,7 @@ export interface ScatterParams {
   maxX: number;
   minY: number;
   maxY: number;
-  animate?: AnimateSpec;
+  animate?: AnimateInput;
 }
 
 export type GeneratorType = 'grid' | 'particle-stream' | 'wave' | 'scatter';

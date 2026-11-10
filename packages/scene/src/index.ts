@@ -5,7 +5,6 @@
  *        → [compile()] → SWF bytes
  */
 
-import { createHash } from 'node:crypto';
 import { writeSWF, type Diagnostic } from '@vts/swf-core';
 import { buildIR } from './passes/build-ir.js';
 import { buildShapeLibrary } from './passes/shape-library.js';
@@ -13,6 +12,7 @@ import { expandLayers } from './passes/expand.js';
 import { quantize } from './passes/quantize.js';
 import { assembleMovie } from './passes/assemble.js';
 import { validateSceneSpec } from './passes/validate.js';
+import { sha256Hex } from './sha256.js';
 import type { SceneSpec } from './schema/types.js';
 
 export type { SceneSpec } from './schema/types.js';
@@ -107,7 +107,7 @@ export function compile(
   }
 
   const swfBytes = writeResult.bytes;
-  const hash = createHash('sha256').update(swfBytes).digest('hex');
+  const hash = sha256Hex(swfBytes);
 
   const manifest: Manifest = {
     frameCount: spec.frameCount,
@@ -124,3 +124,9 @@ export function compile(
 
 /** Validate a raw JSON object as a Scene Spec without compiling. */
 export { validateSceneSpec } from './passes/validate.js';
+
+export { sha256, sha256Hex } from './sha256.js';
+export { SCENE_LIMITS, SCENE_VOCABULARY } from './schema/vocabulary.js';
+export { EXAMPLES, DEMO_A, DEMO_B } from './examples.js';
+export type { Diagnostic } from '@vts/swf-core';
+export type { GeneratorType, EasingName, AnimateProperty, AnimateInput, GeneratorParams } from './schema/types.js';

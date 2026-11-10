@@ -1,0 +1,28 @@
+{
+  "name": "@vts/generate",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/handler.js",
+  "types": "./dist/handler.d.ts",
+  "exports": {
+    ".": "./dist/handler.js"
+  },
+  "scripts": {
+    "build": "tsc -b",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "smoke": "tsc -b && node dist/smoke.js",
+    "clean": "rm -rf dist *.tsbuildinfo"
+  },
+  "dependencies": {
+    "@aws-sdk/client-bedrock-runtime": "3.1165.0",
+    "@vts/scene": "*",
+    "@vts/swf-core": "*"
+  },
+  "devDependencies": {
+    "fast-check": "4.10.2",
+    "typescript": "7.0.2",
+    "vitest": "5.0.5"
+  }
+}

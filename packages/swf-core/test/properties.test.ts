@@ -154,20 +154,28 @@ describe('PROP-RT-002: MATRIX round-trip', () => {
 
 // ─── PlaceObject2 round-trip (PROP-RT-005) ──────────────────────────────────
 
-const po2Arb: fc.Arbitrary<PlaceObject2Tag> = fc.record({
-  tagType: fc.constant(26 as const),
-  isMove: fc.boolean(),
-  depth: fc.integer({ min: 1, max: 65535 }),
-  characterId: fc.option(fc.integer({ min: 1, max: 65535 }), { nil: undefined }),
-  matrix: fc.option(
-    fc.record({
-      translateX: fc.integer({ min: -16000, max: 16000 }),
-      translateY: fc.integer({ min: -16000, max: 16000 }),
-    }),
-    { nil: undefined },
-  ),
-  ratio: fc.option(fc.integer({ min: 0, max: 65535 }), { nil: undefined }),
-});
+const po2Arb: fc.Arbitrary<PlaceObject2Tag> = fc
+  .record({
+    isMove: fc.boolean(),
+    depth: fc.integer({ min: 1, max: 65535 }),
+    characterId: fc.option(fc.integer({ min: 1, max: 65535 }), { nil: undefined }),
+    matrix: fc.option(
+      fc.record({
+        translateX: fc.integer({ min: -16000, max: 16000 }),
+        translateY: fc.integer({ min: -16000, max: 16000 }),
+      }),
+      { nil: undefined },
+    ),
+    ratio: fc.option(fc.integer({ min: 0, max: 65535 }), { nil: undefined }),
+  })
+  .map((t) => {
+    // With exactOptionalPropertyTypes, absent means "no key", not `key: undefined`.
+    const tag: PlaceObject2Tag = { tagType: 26, isMove: t.isMove, depth: t.depth };
+    if (t.characterId !== undefined) tag.characterId = t.characterId;
+    if (t.matrix !== undefined) tag.matrix = t.matrix;
+    if (t.ratio !== undefined) tag.ratio = t.ratio;
+    return tag;
+  });
 
 describe('PROP-RT-005: PlaceObject2 round-trip', () => {
   it('decode(encode(po2)) deepEquals po2 (with tolerance for matrix fixed-point)', () => {
