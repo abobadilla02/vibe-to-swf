@@ -72,11 +72,14 @@ subdivision with a configurable pixel-error budget (default: 0.5 px = 10 twips).
 
 ## 9. Fill Rules Are Per-Edge (Left/Right Fill)
 
-SWF has no global winding rule. Each edge carries FillStyle0 (right fill) and
-FillStyle1 (left fill) index.
+SWF has no global winding rule. Each edge carries a FillStyle0 and a
+FillStyle1 index, naming the fill on one side of the edge each.
 
-**Rule:** For a simple filled CCW path, assign the fill index to FillStyle1.
-Keep FillStyle0 = 0 (no fill).
+**Rule (verified in Ruffle with rects and rings):** use `fillStyle1` only, and
+wind contours so the material is on the RIGHT of the direction of travel, in
+screen coordinates (y points down). An outer contour runs clockwise on screen;
+a hole runs counter-clockwise. Style indices persist across contours, so set
+`fillStyle1` once on the first `moveTo`. Keep FillStyle0 = 0.
 
 ## 10. Overlapping Paths Must Be on Different Depths
 
@@ -144,3 +147,28 @@ timeline, not the length of any sprite animation.
 **Rule:** Animations live inside `DefineSprite` and loop on their own, so a
 scene compiled to one sprite per layer has header `FrameCount = 1`. `writeSWF`
 warns with `FRAME_COUNT_MISMATCH`, and the oracle errors, when they disagree.
+
+## 18. Shape Record Coordinate Semantics
+
+- `StyleChangeRecord.moveTo` is **absolute** (relative to the shape origin),
+  not a delta from the current point.
+- Straight edges are deltas from the current point.
+- A `CurvedEdgeRecord` has two deltas: the control point is relative to the
+  current point, and the anchor is relative to the **control point**, not the
+  current point. The new current point is `current + control + anchor`.
+- Edge records store `(bits - 2)` in 4 bits, so deltas are limited to 17 bits
+  (`|delta| < 65536` twips, about 3276pt). The encoder throws rather than
+  truncate.
+
+**Rule:** Quantize every point to absolute twips first, then derive deltas from
+the rounded absolutes, and force the last edge of each contour onto the rounded
+start point so contours close by construction.
+
+## 19. Circle and Ring Approximation
+
+Arcs are quadratic Béziers with the control point at the intersection of the
+end tangents. The radial error of one segment spanning angle θ on radius r is
+`r (1 - cos(θ/2))^2 / (2 cos(θ/2))`; choose the smallest segment count (each at
+most 90°) that keeps it within the budget (default 0.5pt = 10 twips). A plain
+full ring is rotationally symmetric, so rotation is only visible when the ring
+has a gap (`sweep` < 360).

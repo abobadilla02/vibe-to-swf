@@ -4,7 +4,7 @@
  */
 
 import type { Rgba } from '@vts/swf-core';
-import type { LayerSpec } from './schema/types.js';
+import type { LayerSpec, ShapeSpec } from './schema/types.js';
 
 /** One element at one frame. All coordinates are in points (float). */
 export interface InstanceSpec {
@@ -12,6 +12,7 @@ export interface InstanceSpec {
   y: number;      // top-left Y in points
   scaleX: number; // 1.0 = no scale
   scaleY: number;
+  rotation: number; // degrees, clockwise on screen
   alpha: number;  // 0–1
 }
 
@@ -20,8 +21,7 @@ export type LayerFrames = InstanceSpec[][];
 
 export interface ShapeEntry {
   characterId: number;
-  widthPt: number;
-  heightPt: number;
+  shape: ShapeSpec;
   fillRgba: Rgba;
 }
 

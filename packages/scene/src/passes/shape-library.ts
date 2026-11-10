@@ -1,10 +1,21 @@
 import { colorKey, parseHexColor } from '../color.js';
 import type { ShapeEntry, ShapeLibrary } from '../ir.js';
-import type { LayerSpec } from '../schema/types.js';
+import type { LayerSpec, ShapeSpec } from '../schema/types.js';
+
+/** Canonical dedup key: identical geometry + identical color share a character. */
+function geometryKey(shape: ShapeSpec): string {
+  switch (shape.type) {
+    case 'rect':
+      return `rect:${shape.width}x${shape.height}`;
+    case 'circle':
+      return `circle:${shape.radius}`;
+    case 'ring':
+      return `ring:${shape.outerRadius}:${shape.innerRadius}:${shape.startAngle ?? 0}:${shape.sweep ?? 360}`;
+  }
+}
 
 function shapeKey(layer: LayerSpec): string {
-  const c = parseHexColor(layer.shape.fill);
-  return `rect:${layer.shape.width}x${layer.shape.height}:${colorKey(c)}`;
+  return `${geometryKey(layer.shape)}:${colorKey(parseHexColor(layer.shape.fill))}`;
 }
 
 /**
@@ -19,8 +30,7 @@ export function buildShapeLibrary(layers: LayerSpec[]): ShapeLibrary {
     if (!lib.entries.has(key)) {
       const entry: ShapeEntry = {
         characterId: lib.nextId++,
-        widthPt: layer.shape.width,
-        heightPt: layer.shape.height,
+        shape: layer.shape,
         fillRgba: parseHexColor(layer.shape.fill),
       };
       lib.entries.set(key, entry);

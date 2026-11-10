@@ -18,7 +18,7 @@ export function generateWave(
       const x = i * params.spacingX;
       const y = params.baseY + offset;
 
-      instances.push({ x, y, scaleX: 1, scaleY: 1, alpha: 1 });
+      instances.push({ x, y, scaleX: 1, scaleY: 1, rotation: 0, alpha: 1 });
     }
     frames.push(instances);
   }

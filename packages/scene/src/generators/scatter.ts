@@ -1,4 +1,4 @@
-import { applyEasing } from '../easing.js';
+import { applyAnimations } from '../animate.js';
 import type { InstanceSpec, LayerFrames } from '../ir.js';
 import type { ScatterParams, ShapeSpec } from '../schema/types.js';
 
@@ -8,7 +8,7 @@ export function generateScatter(
   frameCount: number,
   rng: () => number,
 ): LayerFrames {
-  // Positions are fixed — draw once with seeded RNG
+  // Positions are fixed — draw once with the seeded RNG
   const positions: Array<{ x: number; y: number }> = [];
   for (let i = 0; i < params.count; i++) {
     positions.push({
@@ -21,33 +21,17 @@ export function generateScatter(
 
   for (let f = 0; f < frameCount; f++) {
     const instances: InstanceSpec[] = [];
-    const t = frameCount > 1 ? (f / (frameCount - 1)) : 0;
-    const tCycled = params.animate?.cycle ? (f / frameCount) % 1 : t;
-
     for (let i = 0; i < params.count; i++) {
-      let x = positions[i]!.x;
-      let y = positions[i]!.y;
-      let scaleX = 1;
-      let scaleY = 1;
-      let alpha = 1;
-
-      if (params.animate) {
-        const v = applyEasing(
-          params.animate.from,
-          params.animate.to,
-          tCycled,
-          params.animate.easing,
-        );
-        switch (params.animate.property) {
-          case 'translateX': x += v; break;
-          case 'translateY': y += v; break;
-          case 'scaleX':     scaleX = v; break;
-          case 'scaleY':     scaleY = v; break;
-          case 'opacity':    alpha = v; break;
-        }
-      }
-
-      instances.push({ x, y, scaleX, scaleY, alpha });
+      const inst: InstanceSpec = {
+        x: positions[i]!.x,
+        y: positions[i]!.y,
+        scaleX: 1,
+        scaleY: 1,
+        rotation: 0,
+        alpha: 1,
+      };
+      applyAnimations(inst, params.animate, f, frameCount);
+      instances.push(inst);
     }
     frames.push(instances);
   }

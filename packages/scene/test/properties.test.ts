@@ -7,11 +7,39 @@ const hex = fc
   .tuple(fc.integer({ min: 0, max: 255 }), fc.integer({ min: 0, max: 255 }), fc.integer({ min: 0, max: 255 }))
   .map(([r, g, b]) => '#' + [r, g, b].map((n) => n.toString(16).padStart(2, '0')).join(''));
 
-const shape = fc.record({
+const rect = fc.record({
   type: fc.constant('rect' as const),
   width: fc.integer({ min: 1, max: 40 }),
   height: fc.integer({ min: 1, max: 40 }),
   fill: hex,
+});
+
+const circle = fc.record({
+  type: fc.constant('circle' as const),
+  radius: fc.integer({ min: 1, max: 150 }),
+  fill: hex,
+});
+
+const ring = fc
+  .record({
+    type: fc.constant('ring' as const),
+    outerRadius: fc.integer({ min: 4, max: 150 }),
+    gap: fc.integer({ min: 1, max: 3 }),
+    startAngle: fc.integer({ min: -720, max: 720 }),
+    sweep: fc.integer({ min: 10, max: 360 }),
+    fill: hex,
+  })
+  .map(({ gap, ...r }) => ({ ...r, innerRadius: r.outerRadius - gap }));
+
+const shape = fc.oneof(rect, circle, ring);
+
+const animation = fc.record({
+  property: fc.constantFrom('rotate', 'scale', 'opacity', 'translateX', 'translateY'),
+  from: fc.integer({ min: 0, max: 2 }),
+  to: fc.integer({ min: 0, max: 360 }),
+  easing: fc.constantFrom('linear', 'easeIn', 'easeOut', 'easeInOut', 'pulse'),
+  cycle: fc.boolean(),
+  cycles: fc.integer({ min: 1, max: 4 }),
 });
 
 const layer = fc.oneof(
@@ -23,6 +51,7 @@ const layer = fc.oneof(
       rows: fc.integer({ min: 1, max: 5 }),
       spacingX: fc.integer({ min: 1, max: 50 }),
       spacingY: fc.integer({ min: 1, max: 50 }),
+      animate: fc.array(animation, { minLength: 1, maxLength: 3 }),
     }),
     shape,
   }),
@@ -58,7 +87,10 @@ const spec: fc.Arbitrary<SceneSpec> = fc.record({
   canvas: fc.constant({ width: 550, height: 400 }),
   frameRate: fc.integer({ min: 1, max: 30 }),
   frameCount: fc.integer({ min: 1, max: 12 }),
-  layers: fc.array(layer, { minLength: 1, maxLength: 3 }),
+  layers: fc
+    .array(layer, { minLength: 1, maxLength: 3 })
+    // Layer ids must be unique, so derive them from position.
+    .map((ls) => ls.map((l, i) => ({ ...l, id: `layer-${i}` }))),
 }) as fc.Arbitrary<SceneSpec>;
 
 describe('scene properties', () => {

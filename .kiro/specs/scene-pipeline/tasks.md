@@ -49,3 +49,18 @@
 - Compile it, write `test/fixtures/demo-a.swf`, commit golden hash.
 - Verify with swf-oracle: ok=true.
 - Manual step: drag-drop demo-a.swf into https://ruffle.rs/demo.
+
+---
+
+## Task 7: Circle/ring shapes and Demo B (done)
+
+- Added `circle` and `ring` shapes, `src/geometry/outline.ts` (arc approximation
+  and contours) and `src/passes/shape-records.ts` (absolute-first quantization).
+- Added `rotate`, `scale`, `cycles`, and array `animate` via `src/animate.ts`.
+- Strengthened validation with per-generator and per-shape schemas plus
+  semantic checks.
+- Fixed swf-core's open-path validator (absolute moveTo, curve control+anchor
+  chain) and added an edge-width guard.
+- Fixed a latent bug: alpha returning to 1 now resets the color transform.
+- Demo B spec in `test/compile.test.ts` compiles, passes the oracle, is
+  deterministic, and renders in Ruffle (verified in headless Chrome).

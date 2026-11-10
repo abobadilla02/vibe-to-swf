@@ -15,8 +15,10 @@ export interface SceneSpec {
 export type EasingName = 'linear' | 'easeIn' | 'easeOut' | 'easeInOut' | 'pulse';
 export type AnimateProperty =
   | 'opacity'
+  | 'scale' // uniform: sets scaleX and scaleY together
   | 'scaleX'
   | 'scaleY'
+  | 'rotate' // degrees, clockwise on screen, about the shape origin
   | 'translateX'
   | 'translateY';
 
@@ -25,8 +27,14 @@ export interface AnimateSpec {
   from: number;
   to: number;
   easing: EasingName;
+  /** Repeat seamlessly over the scene (t wraps instead of ending at 1). */
   cycle?: boolean;
+  /** With `cycle`, how many times the animation repeats per scene loop. */
+  cycles?: number;
 }
+
+/** One animation, or several applied together (later entries win per property). */
+export type AnimateInput = AnimateSpec | AnimateSpec[];
 
 export interface GridParams {
   cols: number;
@@ -74,12 +82,37 @@ export type GeneratorParams =
   | WaveParams
   | ScatterParams;
 
-export interface ShapeSpec {
+/**
+ * Shapes. The local origin differs by type, and instance x/y positions it:
+ *  - rect:  origin is the TOP-LEFT corner
+ *  - circle / ring: origin is the CENTER (so rotation and scale pivot there)
+ * All lengths are in points. `fill` is "#RRGGBB" or "#RRGGBBAA".
+ */
+export interface RectShape {
   type: 'rect';
-  width: number;  // points
-  height: number; // points
-  fill: string;   // "#RRGGBB" or "#RRGGBBAA"
+  width: number;
+  height: number;
+  fill: string;
 }
+
+export interface CircleShape {
+  type: 'circle';
+  radius: number;
+  fill: string;
+}
+
+export interface RingShape {
+  type: 'ring';
+  outerRadius: number;
+  innerRadius: number; // must be < outerRadius
+  /** Start of the arc in degrees (0 = +x axis, increasing clockwise on screen). */
+  startAngle?: number;
+  /** Arc length in degrees, (0, 360]. Less than 360 leaves a gap, which makes rotation visible. */
+  sweep?: number;
+  fill: string;
+}
+
+export type ShapeSpec = RectShape | CircleShape | RingShape;
 
 export interface LayerSpec {
   id: string;

@@ -354,3 +354,83 @@ describe('encodeDefineSprite / decodeDefineSprite', () => {
     expect(bytes[bytes.length - 1]).toBe(0x00);
   });
 });
+
+// ─── Curved edges and multi-contour shapes ───────────────────────────────────
+
+describe('DefineShape path semantics', () => {
+  const baseShape = (records: DefineShapeTag['records']): DefineShapeTag => ({
+    tagType: 32,
+    shapeId: 1,
+    shapeBounds: { xMin: -100, xMax: 100, yMin: -100, yMax: 100 },
+    fillStyles: [{ type: 0x00, color: { r: 255, g: 255, b: 255, a: 255 } }],
+    lineStyles: [],
+    records,
+  });
+
+  it('anchor delta is relative to the control point (curve chain closes)', () => {
+    // (0,0) --curve: control +(10,0), anchor +(0,10) from control--> (10,10) --line--> (0,0)
+    const shape = baseShape([
+      { type: 'styleChange', moveTo: { x: 0, y: 0 }, fillStyle1: 1 },
+      { type: 'curvedEdge', controlDeltaX: 10, controlDeltaY: 0, anchorDeltaX: 0, anchorDeltaY: 10 },
+      { type: 'straightEdge', deltaX: -10, deltaY: -10 },
+      { type: 'end' },
+    ]);
+    const diags = encodeDefineShape(shape, new BitWriter(), 0);
+    expect(diags.filter((d) => d.code === 'OPEN_PATH')).toHaveLength(0);
+  });
+
+  it('moveTo is absolute: a closed second contour is not flagged', () => {
+    const shape = baseShape([
+      { type: 'styleChange', moveTo: { x: 40, y: 40 }, fillStyle1: 1 },
+      { type: 'straightEdge', deltaX: 20, deltaY: 0 },
+      { type: 'straightEdge', deltaX: 0, deltaY: 20 },
+      { type: 'straightEdge', deltaX: -20, deltaY: 0 },
+      { type: 'straightEdge', deltaX: 0, deltaY: -20 },
+      { type: 'styleChange', moveTo: { x: -50, y: -50 } },
+      { type: 'straightEdge', deltaX: 10, deltaY: 0 },
+      { type: 'straightEdge', deltaX: 0, deltaY: 10 },
+      { type: 'straightEdge', deltaX: -10, deltaY: -10 },
+      { type: 'end' },
+    ]);
+    const diags = encodeDefineShape(shape, new BitWriter(), 0);
+    expect(diags.filter((d) => d.code === 'OPEN_PATH')).toHaveLength(0);
+  });
+
+  it('an open second contour is flagged', () => {
+    const shape = baseShape([
+      { type: 'styleChange', moveTo: { x: 0, y: 0 }, fillStyle1: 1 },
+      { type: 'straightEdge', deltaX: 10, deltaY: 0 },
+      { type: 'straightEdge', deltaX: -10, deltaY: 0 },
+      { type: 'styleChange', moveTo: { x: 50, y: 50 } },
+      { type: 'straightEdge', deltaX: 10, deltaY: 0 },
+      { type: 'end' },
+    ]);
+    const diags = encodeDefineShape(shape, new BitWriter(), 0);
+    expect(diags.some((d) => d.code === 'OPEN_PATH')).toBe(true);
+  });
+
+  it('multi-contour curved shape round-trips', () => {
+    const shape = baseShape([
+      { type: 'styleChange', moveTo: { x: 100, y: 0 }, fillStyle1: 1 },
+      { type: 'curvedEdge', controlDeltaX: 0, controlDeltaY: 100, anchorDeltaX: -100, anchorDeltaY: 0 },
+      { type: 'curvedEdge', controlDeltaX: -100, controlDeltaY: 0, anchorDeltaX: 0, anchorDeltaY: -100 },
+      { type: 'styleChange', moveTo: { x: 50, y: 0 } },
+      { type: 'curvedEdge', controlDeltaX: 0, controlDeltaY: -50, anchorDeltaX: -50, anchorDeltaY: 0 },
+      { type: 'end' },
+    ]);
+    const w = new BitWriter();
+    encodeDefineShape(shape, w, 0);
+    const r = new BitReader(w.getBytes());
+    const { payloadLength } = decodeTagHeader(r);
+    expect(decodeDefineShape(r, payloadLength).records).toEqual(shape.records);
+  });
+
+  it('throws instead of truncating an edge delta wider than 17 bits', () => {
+    const shape = baseShape([
+      { type: 'styleChange', moveTo: { x: 0, y: 0 }, fillStyle1: 1 },
+      { type: 'straightEdge', deltaX: 70000, deltaY: 0 },
+      { type: 'end' },
+    ]);
+    expect(() => encodeDefineShape(shape, new BitWriter(), 0)).toThrow(RangeError);
+  });
+});

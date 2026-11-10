@@ -129,3 +129,60 @@ and the `compile()` pure function.
 - **PROP-CMP-003** `∀ sceneSpec: manifest.byteSize === swfBytes.byteLength`.
 - **PROP-CMP-004** Changing only `seed` produces different `swfBytes` for
   generators that use the RNG (particle-stream, scatter).
+
+---
+
+## 7. Curved Shapes (circle, ring) — added for Demo B
+
+- **REQ-SHP2-001** The `shape` field SHALL support type "circle" (`radius`) and
+  type "ring" (`outerRadius`, `innerRadius`, optional `startAngle` degrees and
+  `sweep` degrees in (0, 360], default 360). All lengths are in points and at
+  most 1000, so every edge delta fits SWF's 17-bit limit.
+- **REQ-SHP2-002** The origin of a circle or ring SHALL be its center; the
+  origin of a rect remains its top-left corner. Instance x/y positions the origin.
+- **REQ-SHP2-003** Arcs SHALL be approximated by quadratic Béziers, each
+  spanning at most 90 degrees, with the smallest segment count whose radial
+  error is within the curve tolerance (default 0.5pt = 10 twips).
+- **REQ-SHP2-004** Outer contours SHALL wind so material is on the right of
+  travel (clockwise on screen) and holes SHALL wind the opposite way, all using
+  fillStyle1. A ring with `sweep` < 360 SHALL be a single annular-sector contour.
+- **REQ-SHP2-005** Quantization SHALL round every point to absolute twips first
+  and derive edge deltas from the rounded values. The last edge of each contour
+  SHALL end exactly on the rounded start point.
+- **REQ-SHP2-006** `ShapeEntry` deduplication SHALL include shape type and all
+  geometry fields, so identical circles/rings share one character.
+
+## 8. Animation Extensions
+
+- **REQ-ANM-001** `animate` SHALL accept a single animation or an array of up
+  to 8, applied together; for the same property the later entry wins.
+- **REQ-ANM-002** The animatable properties SHALL be: opacity, scale (uniform),
+  scaleX, scaleY, rotate (degrees, clockwise on screen, about the shape
+  origin), translateX, translateY.
+- **REQ-ANM-003** With `cycle: true`, `cycles` (integer, default 1) SHALL set
+  how many times the animation repeats per scene loop:
+  `t = ((frame * cycles) / frameCount) % 1`, so the loop is seamless.
+- **REQ-ANM-004** Rotation SHALL be encoded in the MATRIX as
+  ScaleX = sx cosθ, RotateSkew0 = sx sinθ, RotateSkew1 = -sy sinθ, ScaleY = sy cosθ.
+- **REQ-ANM-005** A color transform SHALL be emitted on any frame where alpha
+  is below 1 or the previous frame's alpha was below 1, because a color
+  transform persists on the display object until replaced.
+
+## 9. Validation Strengthening
+
+- **REQ-VAL-001** `params` SHALL be validated per generator, and shape fields
+  per shape type. A missing field SHALL be reported at its own JSON Pointer
+  (for example `/layers/0/params/cols`).
+- **REQ-VAL-002** Semantic rules SHALL be reported with stable codes:
+  `INNER_RADIUS_TOO_LARGE`, `DUPLICATE_LAYER_ID`, `TOO_MANY_ELEMENTS`,
+  `TOO_MANY_PLACEMENTS`.
+- **REQ-VAL-003** Output size SHALL be bounded: at most 1200 frames, 5000
+  elements per layer, 32 layers, and 200000 total element placements.
+
+## 10. Additional Properties
+
+- **PROP-GEO-001** For every circle radius in [1, 1000], every sampled point of
+  the approximation is within the curve tolerance of the true circle.
+- **PROP-GEO-002** The segment count is minimal: one fewer segment exceeds the tolerance.
+- **PROP-GEO-003** For every generated circle and ring (any radius, sweep and
+  start angle), the emitted records form closed paths under swf-core's validator.

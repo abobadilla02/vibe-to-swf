@@ -10,12 +10,19 @@ import type {
   SwfMovie,
   SwfTag,
 } from '@vts/swf-core';
-import type { LayerIR, ShapeEntry, ShapeLibrary } from '../ir.js';
+import {
+  curvedShapeContours,
+  curvedShapeHalfExtent,
+  DEFAULT_CURVE_TOLERANCE_PT,
+} from '../geometry/outline.js';
+import type { InstanceSpec, LayerIR, ShapeEntry, ShapeLibrary } from '../ir.js';
 import { ptToTwips } from './quantize.js';
+import { contoursToRecords } from './shape-records.js';
 
 /**
  * Assemble the SwfMovie from quantised LayerIR data and the shape library.
- * All coordinates in LayerIR are already in twips after the quantize pass.
+ * Instance positions are already in twips after the quantize pass; shape
+ * outlines are quantized here, once, from float points to absolute twips.
  */
 export function assembleMovie(
   layers: LayerIR[],
@@ -27,7 +34,7 @@ export function assembleMovie(
 ): SwfMovie {
   const tags: SwfTag[] = [];
 
-  // 1. Emit one DefineShape per unique shape in the library
+  // 1. Emit one DefineShape3 per unique shape in the library
   for (const [, entry] of shapeLib.entries) {
     tags.push(makeDefineShape(entry));
   }
@@ -67,24 +74,37 @@ export function assembleMovie(
 // ─── Shape assembly ──────────────────────────────────────────────────────────
 
 function makeDefineShape(entry: ShapeEntry): DefineShapeTag {
-  const wTwips = ptToTwips(entry.widthPt);
-  const hTwips = ptToTwips(entry.heightPt);
-
   const fill: FillStyle = { type: 0x00, color: entry.fillRgba };
+  const shape = entry.shape;
 
-  const records: ShapeRecord[] = [
-    { type: 'styleChange', moveTo: { x: 0, y: 0 }, fillStyle1: 1 },
-    { type: 'straightEdge', deltaX: wTwips, deltaY: 0 },
-    { type: 'straightEdge', deltaX: 0, deltaY: hTwips },
-    { type: 'straightEdge', deltaX: -wTwips, deltaY: 0 },
-    { type: 'straightEdge', deltaX: 0, deltaY: -hTwips },
-    { type: 'end' },
-  ];
+  if (shape.type === 'rect') {
+    const wTwips = ptToTwips(shape.width);
+    const hTwips = ptToTwips(shape.height);
+    const records: ShapeRecord[] = [
+      { type: 'styleChange', moveTo: { x: 0, y: 0 }, fillStyle1: 1 },
+      { type: 'straightEdge', deltaX: wTwips, deltaY: 0 },
+      { type: 'straightEdge', deltaX: 0, deltaY: hTwips },
+      { type: 'straightEdge', deltaX: -wTwips, deltaY: 0 },
+      { type: 'straightEdge', deltaX: 0, deltaY: -hTwips },
+      { type: 'end' },
+    ];
+    return {
+      tagType: 32,
+      shapeId: entry.characterId,
+      shapeBounds: { xMin: 0, xMax: wTwips, yMin: 0, yMax: hTwips },
+      fillStyles: [fill],
+      lineStyles: [],
+      records,
+    };
+  }
 
+  // circle / ring: centered on the origin
+  const records = contoursToRecords(curvedShapeContours(shape, DEFAULT_CURVE_TOLERANCE_PT));
+  const half = ptToTwips(curvedShapeHalfExtent(shape));
   return {
     tagType: 32,
     shapeId: entry.characterId,
-    shapeBounds: { xMin: 0, xMax: wTwips, yMin: 0, yMax: hTwips },
+    shapeBounds: { xMin: -half, xMax: half, yMin: -half, yMax: half },
     fillStyles: [fill],
     lineStyles: [],
     records,
@@ -92,6 +112,32 @@ function makeDefineShape(entry: ShapeEntry): DefineShapeTag {
 }
 
 // ─── Sprite assembly ──────────────────────────────────────────────────────────
+
+/**
+ * Build the placement MATRIX for an instance (position already in twips).
+ *
+ * SWF maps x' = ScaleX*x + RotateSkew1*y + TX, y' = RotateSkew0*x + ScaleY*y + TY.
+ * A clockwise-on-screen rotation by θ with scales (sx, sy) is therefore
+ *   ScaleX = sx cosθ, RotateSkew0 = sx sinθ, RotateSkew1 = -sy sinθ, ScaleY = sy cosθ.
+ */
+export function instanceMatrix(inst: InstanceSpec): Matrix {
+  const matrix: Matrix = { translateX: inst.x, translateY: inst.y };
+
+  if (inst.rotation !== 0) {
+    const theta = (inst.rotation * Math.PI) / 180;
+    const cos = Math.cos(theta);
+    const sin = Math.sin(theta);
+    matrix.scaleX = inst.scaleX * cos;
+    matrix.scaleY = inst.scaleY * cos;
+    matrix.rotateSkew0 = inst.scaleX * sin;
+    matrix.rotateSkew1 = -inst.scaleY * sin;
+  } else if (inst.scaleX !== 1 || inst.scaleY !== 1) {
+    matrix.scaleX = inst.scaleX;
+    matrix.scaleY = inst.scaleY;
+  }
+
+  return matrix;
+}
 
 function makeDefineSprite(layer: LayerIR): DefineSpriteTag {
   const { frames, shapeEntry, spriteId } = layer;
@@ -105,23 +151,23 @@ function makeDefineSprite(layer: LayerIR): DefineSpriteTag {
       const depth = e + 1;
       const isMove = f > 0;
 
-      const matrix: Matrix = { translateX: inst.x, translateY: inst.y };
-      if (inst.scaleX !== 1 || inst.scaleY !== 1) {
-        matrix.scaleX = inst.scaleX;
-        matrix.scaleY = inst.scaleY;
-      }
-
-      const po2: PlaceObject2Tag = { tagType: 26, isMove, depth, matrix };
+      const po2: PlaceObject2Tag = {
+        tagType: 26,
+        isMove,
+        depth,
+        matrix: instanceMatrix(inst),
+      };
 
       if (!isMove) {
         po2.characterId = shapeEntry.characterId;
       }
 
-      // Apply alpha via color transform when alpha < 1
-      if (inst.alpha < 1) {
-        po2.colorTransform = {
-          multA: Math.round(inst.alpha * 256),
-        };
+      // A color transform persists on the display object until replaced. So we
+      // must also emit one when alpha returns to 1, or the previous (<1) alpha
+      // would stick.
+      const prevAlpha = f > 0 ? (frames[f - 1]![e]?.alpha ?? 1) : 1;
+      if (inst.alpha < 1 || prevAlpha < 1) {
+        po2.colorTransform = { multA: Math.round(inst.alpha * 256) };
       }
 
       innerTags.push(po2);

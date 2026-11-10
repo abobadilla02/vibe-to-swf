@@ -156,6 +156,11 @@ No ActionScript, no audio, no bitmap, no filter tags in scope.
   shape's edge deltas do not return to the starting position (open path).
 - **REQ-SHP-011** The system SHALL decode all SHAPERECORD variants and
   reconstruct the original field values.
+- **REQ-SHP-012** StyleChange `moveTo` SHALL be absolute. For the open-path
+  check, a CurvedEdgeRecord SHALL advance the current point by
+  `control + anchor` (the anchor delta is relative to the control point).
+- **REQ-SHP-013** WHEN an edge delta needs more than 17 bits, the encoder SHALL
+  throw a RangeError instead of truncating the 4-bit NumBits field.
 
 ---
 

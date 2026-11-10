@@ -124,6 +124,19 @@ function decodeStyleChangeRecord(
   return rec;
 }
 
+/**
+ * Edge records store (bits - 2) in a 4-bit field, so deltas wider than 17 bits
+ * (|delta| >= 65536 twips, about 3276pt) cannot be represented. Fail loudly
+ * instead of silently truncating the field and corrupting the shape.
+ */
+function assertEdgeBits(numBitsActual: number): void {
+  if (numBitsActual > 17) {
+    throw new RangeError(
+      `Edge delta needs ${numBitsActual} bits; the maximum is 17 (|delta| < 65536 twips)`,
+    );
+  }
+}
+
 function encodeStraightEdgeRecord(
   rec: StraightEdgeRecord,
   w: BitWriter,
@@ -136,6 +149,7 @@ function encodeStraightEdgeRecord(
     2,
     minSignedBits([rec.deltaX, rec.deltaY]),
   );
+  assertEdgeBits(numBitsActual);
   const numBits = numBitsActual - 2; // stored as (actual - 2)
   w.writeUB(numBits, 4);
 
@@ -196,6 +210,7 @@ function encodeCurvedEdgeRecord(
       rec.anchorDeltaY,
     ]),
   );
+  assertEdgeBits(numBitsActual);
   const numBits = numBitsActual - 2;
   w.writeUB(numBits, 4);
   w.writeSB(rec.controlDeltaX, numBitsActual);
@@ -238,9 +253,9 @@ function validateClosedPaths(
           path: `/tags/${tagIndex}`,
         });
       }
-      // moveTo deltas are relative to current position
-      curX += rec.moveTo.x;
-      curY += rec.moveTo.y;
+      // MoveTo is ABSOLUTE (relative to the shape origin), not a delta.
+      curX = rec.moveTo.x;
+      curY = rec.moveTo.y;
       startX = curX;
       startY = curY;
       inPath = true;
@@ -248,8 +263,10 @@ function validateClosedPaths(
       curX += rec.deltaX;
       curY += rec.deltaY;
     } else if (rec.type === 'curvedEdge') {
-      curX += rec.anchorDeltaX;
-      curY += rec.anchorDeltaY;
+      // The anchor delta is relative to the CONTROL point, which is itself
+      // relative to the current position.
+      curX += rec.controlDeltaX + rec.anchorDeltaX;
+      curY += rec.controlDeltaY + rec.anchorDeltaY;
     } else if (rec.type === 'end') {
       if (inPath && (curX !== startX || curY !== startY)) {
         diags.push({
