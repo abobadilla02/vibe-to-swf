@@ -7,8 +7,14 @@
     "declarationMap": false,
     "sourceMap": false,
     "rootDir": ".",
-    "types": ["node"],
+    "types": [
+      "node"
+    ],
     "resolveJsonModule": true
   },
-  "include": ["packages/*/test/**/*.ts", "services/*/test/**/*.ts"]
+  "include": [
+    "packages/*/test/**/*.ts",
+    "services/*/test/**/*.ts",
+    "infra/*/test/**/*.ts"
+  ]
 }

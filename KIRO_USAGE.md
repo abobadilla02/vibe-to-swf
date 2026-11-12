@@ -473,3 +473,15 @@ only inspected editor text; it now says what it checks.
 Only Ruffle was used to render the file. Other players (and the legacy Flash Player) were
 not available, so "looks the same everywhere" rests on the SWF format rule and the
 oracle, not on a second renderer.
+
+---
+
+## Phase 8: infra spec (2026-11-01)
+
+Wrote `design.md` and `tasks.md` for `infra` and rewrote its `requirements.md` before any CDK
+code. Reading AWS documentation and the account first changed the design three ways: Lambda
+Function URLs now need two permission statements (checked against the installed CDK's source),
+the account's Lambda limit of 10 makes "reserved concurrency as a cost cap" impossible, and the
+Function URL being unknown until deploy led to a runtime `config.json` for the Studio instead of a
+two-step build. The spec also records an accepted, reasoned `npm audit` exception for CDK's bundled
+`minimatch` in `tech.md`.

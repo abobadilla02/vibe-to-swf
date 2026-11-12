@@ -64,9 +64,19 @@ const apiUrl = `http://127.0.0.1:${api.address().port}/generate`;
 // ─── Build and serve the Studio ──────────────────────────────────────────────
 
 execFileSync('node', ['scripts/copy-ruffle.mjs'], { cwd: root, stdio: 'ignore' });
-process.env.VITE_GENERATE_URL = apiUrl;
-process.env.VITE_API_KEY = API_KEY;
-await build({ root, logLevel: 'error', build: { outDir: join(out, 'dist'), emptyOutDir: true, sourcemap: false } });
+
+// Build exactly like production: NO backend URL or key compiled in. The deployed site gets
+// them from a config.json written at deploy time (REQ-STU-015), so the test does the same.
+// envDir points at an empty directory so a developer's local .env cannot leak into the run.
+delete process.env.VITE_GENERATE_URL;
+delete process.env.VITE_API_KEY;
+await build({
+  root,
+  envDir: join(out, 'no-env'),
+  logLevel: 'error',
+  build: { outDir: join(out, 'dist'), emptyOutDir: true, sourcemap: false },
+});
+writeFileSync(join(out, 'dist', 'config.json'), JSON.stringify({ generateUrl: apiUrl, apiKey: API_KEY }));
 const server = await preview({
   root,
   logLevel: 'error',
@@ -421,6 +431,55 @@ try {
   check('the two expected 422 responses were logged', expected422.length === 2, `${expected422.length}`);
   check('no other console or page errors', unexpected.length === 0, unexpected.join('\n         '));
   await page.close();
+
+  // ── 9b. Runtime config: the deployed mechanism, and its failure modes ──────
+  console.log('\nRuntime config (REQ-STU-015)');
+  const bundle = readdirSync(join(out, 'dist', 'assets')).filter((f) => f.endsWith('.js'));
+  const baked = bundle.some((f) => readFileSync(join(out, 'dist', 'assets', f), 'utf8').includes(apiUrl));
+  check('the backend URL is NOT compiled into the JavaScript bundle', !baked);
+  const withCfg = await browser.newPage();
+  await withCfg.goto(siteUrl, { waitUntil: 'networkidle0' });
+  await withCfg.waitForSelector('#prompt');
+  await withCfg.type('#prompt', 'x');
+  check(
+    'a page that fetched config.json has Generate enabled',
+    await withCfg.evaluate(() => [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Generate')?.disabled === false),
+  );
+  await withCfg.close();
+
+  // Missing file (as in plain local development with no .env): generation is cleanly off.
+  const noCfg = await browser.newPage();
+  await noCfg.setRequestInterception(true);
+  noCfg.on('request', (req) =>
+    req.url().endsWith('/config.json') ? req.respond({ status: 404, body: 'not found' }) : req.continue(),
+  );
+  await noCfg.goto(siteUrl, { waitUntil: 'networkidle0' });
+  await noCfg.waitForSelector('#prompt');
+  check('with no config.json the app still loads', (await noCfg.title()) === 'Vibe-to-SWF Studio');
+  check('and Generate is disabled with an explanation', await noCfg.evaluate(() => {
+    const generate = [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Generate');
+    return generate?.disabled === true && document.body.textContent.includes('not set up in this build');
+  }));
+  await (await (async () => { const h = await noCfg.waitForFunction(() => [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Neon digital rain' && !b.disabled)); return h.asElement(); })()).click();
+  await noCfg.waitForFunction(() => /^Ready: Neon digital rain/.test(document.querySelector('[role=status]')?.textContent ?? ''), { timeout: 30000 });
+  check(
+    'examples still compile and report their size without a backend',
+    /^Ready: Neon digital rain, [\d.]+ KB CWS\.$/.test(await noCfg.$eval('[role=status]', (e) => e.textContent.trim())),
+  );
+  await noCfg.close();
+
+  // A server that answers a missing file with index.html (a common SPA host setting).
+  const htmlCfg = await browser.newPage();
+  await htmlCfg.setRequestInterception(true);
+  htmlCfg.on('request', (req) =>
+    req.url().endsWith('/config.json')
+      ? req.respond({ status: 200, contentType: 'text/html', body: '<!doctype html><html></html>' })
+      : req.continue(),
+  );
+  await htmlCfg.goto(siteUrl, { waitUntil: 'networkidle0' });
+  await htmlCfg.waitForSelector('#prompt');
+  check('an HTML reply in place of config.json is ignored, not crashed on', (await htmlCfg.title()) === 'Vibe-to-SWF Studio');
+  await htmlCfg.close();
 
   // ── 10. Reduced motion starts paused ───────────────────────────────────────
   console.log('\nReduced motion');

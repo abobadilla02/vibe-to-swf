@@ -66,6 +66,11 @@
 - **REQ-STU-014** The Studio SHALL NOT set or override the stage background in the
   player configuration. The preview shows the SWF as any other player will: its own
   SetBackgroundColor if it has one, otherwise white.
+- **REQ-STU-015** The Studio SHALL read `config.json` (`generateUrl`, `apiKey`) from its own
+  directory before the first render, so one build serves any deployment. The file's values
+  SHALL override the build-time `VITE_*` values. WHEN the file is missing, slow (over 3
+  seconds), not JSON, or the wrong shape, the Studio SHALL silently use the build-time
+  values. Loading the config SHALL NOT throw.
 
 ## 2. Compile worker
 

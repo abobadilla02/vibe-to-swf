@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
-import { config, generateEnabled } from './config';
+import type { RuntimeConfig } from './config';
 import { Attempts } from './components/Attempts';
 import { BuildInfo } from './components/BuildInfo';
 import { DiagnosticsList } from './components/DiagnosticsList';
@@ -20,7 +20,7 @@ const prefersReducedMotion = (): boolean =>
 
 const pretty = (value: unknown): string => JSON.stringify(value, null, 2);
 
-export function App() {
+export function App({ config }: { config: RuntimeConfig }) {
   const [state, dispatch] = useReducer(reducer, initialState);
   const [paused, setPaused] = useState(prefersReducedMotion);
 
@@ -162,7 +162,7 @@ export function App() {
             onGenerate={() => void onGenerate()}
             onCancel={() => generation.current?.abort()}
             generating={state.status === 'generating'}
-            enabled={generateEnabled}
+            enabled={config.generateUrl !== ''}
           />
           <Examples onLoad={onExample} disabled={state.status === 'generating'} />
           <SpecEditor
