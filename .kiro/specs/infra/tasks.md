@@ -1,7 +1,8 @@
 # infra — Implementation Tasks
 
 **Version:** 0.2.0
-**Status:** In progress 2026-11-01. Nothing here deploys; see REQ-INF-043.
+**Status:** Tasks 1-5 done 2026-11-01 (44 stack tests, real bundle verified, preflight run against
+the real account). Task 6 is the owner's. Nothing here deploys; see REQ-INF-043.
 
 ## Task 1: Studio reads runtime config  (REQ-INF-021, REQ-STU-015)
 

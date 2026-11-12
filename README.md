@@ -113,10 +113,11 @@ compiler runs in a browser Web Worker and the result plays in a self-hosted Ruff
 To enable prompt generation, set `VITE_GENERATE_URL` (the Lambda Function URL ending
 in `/generate`) and `VITE_API_KEY` in `apps/studio/.env.local`.
 
-**About the API key.** It is compiled into the public JavaScript bundle, so anyone who
-opens the site can read it. It only deters casual abuse. The real limits live on the
-server: a 500-character prompt cap, bounded output tokens, a small repair-attempt
-budget, Lambda reserved concurrency, and a budget alarm (see the infra spec).
+**About the API key.** In a deployed site it is served to every visitor in `config.json`
+(locally, it comes from `VITE_API_KEY`), so anyone who opens the site can read it. It only
+deters casual abuse. The real limits live on the server: a 500-character prompt cap, bounded
+output tokens, a small repair-attempt budget, and a budget plus invocation alarm (see the
+infra spec). Reserved concurrency is optional and off by default.
 
 ### Checks
 
@@ -129,3 +130,22 @@ npm run doctor -w services/generate   # read-only check of AWS Bedrock access
 
 `e2e` needs Google Chrome (set `CHROME_PATH` if it is not in the default macOS
 location). It never calls AWS.
+
+---
+
+## Deploy (owner steps)
+
+The stack has been synthesized and tested but **never deployed**. These steps change your AWS
+account, so they are yours to run:
+
+1. Upgrade the account to a Paid plan and submit the Anthropic use-case form (Bedrock console).
+2. `npm run doctor -w services/generate` until it reports no blockers.
+3. `npx cdk bootstrap` (in `infra/cdk`) for the deploy region.
+4. `npm run build && npm run build -w apps/studio`.
+5. `ALERT_EMAIL=you@example.com npm run deploy -w infra/cdk` (runs the read-only preflight first;
+   or pass `-c alertEmail=...`).
+6. Confirm the SNS subscription email, or the budget and alarm alerts will not reach you.
+7. Open the `SiteUrl` output, generate once, then try `npm run smoke -w services/generate -- "<prompt>"`.
+
+`npm run preflight -w infra/cdk` and `npm run verify-bundle -w infra/cdk` (after a synth) are
+read-only. The budget is account-wide. Destroying the stack removes the bucket and logs.

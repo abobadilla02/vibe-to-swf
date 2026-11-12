@@ -485,3 +485,19 @@ the account's Lambda limit of 10 makes "reserved concurrency as a cost cap" impo
 Function URL being unknown until deploy led to a runtime `config.json` for the Studio instead of a
 two-step build. The spec also records an accepted, reasoned `npm audit` exception for CDK's bundled
 `minimatch` in `tech.md`.
+
+---
+## Phase 9: infra implementation (2026-11-01)
+Built the CDK stack from the spec, with 44 tests: the policy generator as a property test
+(PROP-INF-001), template assertions per requirement, and a determinism check. The template tests
+caught a spec claim that was false: a TLS 1.2 minimum is silently dropped by CloudFront on the
+default `*.cloudfront.net` certificate, so the setting and `REQ-INF-020` were corrected rather
+than left as a promise. A real esbuild synth produced a 657 KB bundle, and `verify-bundle.mjs`
+loads it from an empty directory and gets 204 for OPTIONS and 401 for a missing or wrong key.
+`preflight.sh` run against the real account reports the true blockers (not bootstrapped, no
+Anthropic agreement or use-case form, all token quotas 0).
+### Not verified
+Never deployed. The `.wasm` content type is asserted in the template but unverified until a first
+deploy. The Budget is account-wide, and its email subscription needs confirming. The stack's
+tsconfig turns off `exactOptionalPropertyTypes` because CDK's own typings are not clean under it;
+the other strict flags stay on. No live Bedrock call has succeeded.

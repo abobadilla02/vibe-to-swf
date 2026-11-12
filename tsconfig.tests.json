@@ -14,7 +14,6 @@
   },
   "include": [
     "packages/*/test/**/*.ts",
-    "services/*/test/**/*.ts",
-    "infra/*/test/**/*.ts"
+    "services/*/test/**/*.ts"
   ]
 }

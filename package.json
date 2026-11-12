@@ -19,7 +19,7 @@
     "lint": "npm run lint --workspaces --if-present",
     "clean": "npm run clean --workspaces --if-present",
     "typecheck:tests": "tsc -p tsconfig.tests.json",
-    "check": "tsc -b && tsc -p tsconfig.tests.json && npm run typecheck -w apps/studio && npm test"
+    "check": "tsc -b && tsc -p tsconfig.tests.json && tsc -p infra/cdk/tsconfig.tests.json && npm run typecheck -w apps/studio && npm test"
   },
   "engines": {
     "node": ">=26.0.0",
