@@ -51,6 +51,8 @@ export interface ParticleStreamParams {
   originX: number;
   originY: number;
   spread: number;
+  /** Random vertical start offset range (points). 0 or absent: all particles start on originY. */
+  spreadY?: number;
   speedY: number;
   speedX?: number;
   stagger?: number;

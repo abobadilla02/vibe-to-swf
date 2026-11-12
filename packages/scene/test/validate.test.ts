@@ -166,3 +166,27 @@ describe('validateSceneSpec — unknown keys are repairable errors', () => {
     expect(found.filter((p) => p.startsWith('/layers/0/shape')).length).toBe(1);
   });
 });
+
+describe('validateSceneSpec — particle-stream spreadY', () => {
+  const stream = (extra: object) =>
+    gridLayer({
+      generator: 'particle-stream',
+      params: { count: 5, originX: 0, originY: 0, spread: 10, speedY: 1, ...extra },
+    });
+
+  it('accepts spreadY', () => {
+    expect(validateSceneSpec(base(stream({ spreadY: 400 }))).diagnostics).toEqual([]);
+  });
+
+  it('rejects a negative spreadY at its own pointer', () => {
+    expect(paths(base(stream({ spreadY: -1 })))).toContain('/layers/0/params/spreadY');
+  });
+
+  it('still rejects spreadY on a generator that does not have it', () => {
+    const layer = gridLayer({
+      generator: 'scatter',
+      params: { count: 3, minX: 0, maxX: 1, minY: 0, maxY: 1, spreadY: 5 },
+    });
+    expect(paths(base(layer))).toContain('/layers/0/params/spreadY');
+  });
+});

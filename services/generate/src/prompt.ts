@@ -47,10 +47,12 @@ Rotation and scale pivot around the shape's origin, so use circle/ring (centered
 # Generators and their params
 - "grid": { "cols": 1..${L.maxGridDimension}, "rows": 1..${L.maxGridDimension}, "spacingX", "spacingY", "offsetX"?, "offsetY"?, "animate"? }
   One element per cell at (offsetX + col*spacingX, offsetY + row*spacingY). Use cols 1, rows 1 to place a single element.
-- "particle-stream": { "count", "originX", "originY", "spread", "speedY", "speedX"?, "stagger"? }
-  Each particle starts at x = originX plus a seeded random offset within +/- spread/2, y = originY, then moves
-  (speedX, speedY) points per frame and wraps around the canvas edges. stagger delays each particle by stagger frames per index.
-  Has no "animate".
+- "particle-stream": { "count", "originX", "originY", "spread", "spreadY"?, "speedY", "speedX"?, "stagger"? }
+  Each particle starts at x = originX plus a seeded random offset within +/- spread/2, and at y = originY plus a seeded
+  random offset in [0, spreadY), then moves (speedX, speedY) points per frame and wraps around the canvas edges.
+  ALWAYS set spreadY (usually the canvas height) for rain, snow, sparks or any stream that should fill the screen:
+  without it every particle starts on the same row and they all move together as one line. stagger delays each particle
+  by stagger frames per index. Has no "animate".
 - "wave": { "count", "axis", "amplitude", "frequency", "speed", "baseY", "spacingX" }
   Element i sits at x = i*spacingX, y = baseY + amplitude*sin(2*PI*(i*frequency/count + frame*speed)).
   Always set "axis" to "y" (vertical displacement is the only behavior). Has no "animate".
@@ -77,7 +79,7 @@ Rotation and scale pivot around the shape's origin, so use circle/ring (centered
 # Worked examples
 Request: "A pulsing neon green digital rain over 60 frames"
 ${JSON.stringify(DEMO_A)}
-Why it works: a particle-stream of short bright streaks falls and wraps (speedY 6.667 x 60 frames = 400 = canvas height), plus a grid of dim vertical bars whose opacity pulses, with "cycle": true so the pulse loops.
+Why it works: a particle-stream of short bright streaks, spread over the whole canvas height with spreadY, falls and wraps (speedY 6.667 x 60 frames = 400 = canvas height), plus a grid of dim vertical bars whose opacity pulses, with "cycle": true so the pulse loops.
 
 Request: "Three concentric rings that rotate and pulse in different colors"
 ${JSON.stringify(DEMO_B)}

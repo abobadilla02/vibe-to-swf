@@ -145,3 +145,62 @@ describe('generateScatter', () => {
     }
   });
 });
+
+// ─── particle-stream: spreadY ────────────────────────────────────────────────
+
+describe('generateParticleStream — spreadY', () => {
+  const base = { count: 60, originX: 275, originY: 0, spread: 550, speedY: 400 / 60 };
+
+  it('without spreadY every particle starts on the same row (the original behavior)', () => {
+    const frames = generateParticleStream(base, RECT_SHAPE, 3, mulberry32(5), 550, 400);
+    const ys = new Set(frames[0]!.map((p) => p.y));
+    expect(ys.size).toBe(1);
+  });
+
+  it('spreadY 0 is the same as leaving it out, to the last bit', () => {
+    const a = generateParticleStream(base, RECT_SHAPE, 5, mulberry32(5), 550, 400);
+    const b = generateParticleStream({ ...base, spreadY: 0 }, RECT_SHAPE, 5, mulberry32(5), 550, 400);
+    expect(b).toEqual(a);
+  });
+
+  it('spreadY gives each particle its own starting row inside [originY, originY + spreadY)', () => {
+    const [frame0] = generateParticleStream({ ...base, spreadY: 400 }, RECT_SHAPE, 1, mulberry32(5), 550, 400);
+    const ys = frame0!.map((p) => p.y);
+    expect(new Set(ys).size).toBeGreaterThan(50);
+    for (const y of ys) {
+      expect(y).toBeGreaterThanOrEqual(0);
+      expect(y).toBeLessThan(400);
+    }
+  });
+
+  it('the rain fills the canvas: starting rows land in at least 6 of 8 horizontal bands', () => {
+    const [frame0] = generateParticleStream({ ...base, spreadY: 400 }, RECT_SHAPE, 1, mulberry32(2026), 550, 400);
+    const bands = new Set(frame0!.map((p) => Math.floor((p.y / 400) * 8)));
+    expect(bands.size).toBeGreaterThanOrEqual(6);
+  });
+
+  it('is deterministic for a seed and different for another', () => {
+    const run = (seed: number) =>
+      generateParticleStream({ ...base, spreadY: 400 }, RECT_SHAPE, 4, mulberry32(seed), 550, 400);
+    expect(run(9)).toEqual(run(9));
+    expect(run(9)).not.toEqual(run(10));
+  });
+
+  it('still loops seamlessly: after frameCount steps every particle is back where it started', () => {
+    const frameCount = 60;
+    const frames = generateParticleStream(
+      { ...base, spreadY: 400, speedY: 400 / frameCount },
+      RECT_SHAPE,
+      frameCount + 1,
+      mulberry32(7),
+      550,
+      400,
+    );
+    frames[0]!.forEach((p, i) => {
+      const last = frames[frameCount]![i]!;
+      // Compare on the circle of height 400 so a wrap at the boundary is not a false alarm.
+      const d = Math.abs(p.y - last.y);
+      expect(Math.min(d, 400 - d)).toBeLessThan(1e-6);
+    });
+  });
+});

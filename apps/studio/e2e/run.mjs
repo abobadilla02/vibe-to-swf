@@ -1,0 +1,381 @@
+// Real-browser end-to-end check. Manual (not part of `npm test`): it needs Chrome.
+//
+//   npm run e2e -w apps/studio
+//   CHROME_PATH=/path/to/chrome npm run e2e -w apps/studio
+//
+// What is real: the built Studio, the compile worker, Ruffle, and the actual
+// generate handler (auth, validation, repair loop, compile, hash).
+// What is faked: only the language model, which is scripted. Nothing here calls AWS.
+
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import http from 'node:http';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createHandler } from '@vts/generate';
+import { compile, DEMO_A, DEMO_B } from '@vts/scene';
+import puppeteer from 'puppeteer-core';
+import { build, preview } from 'vite';
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+const out = join(root, 'e2e', 'out');
+const API_KEY = 'e2e-key';
+const CHROME =
+  process.env.CHROME_PATH ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+
+if (!existsSync(CHROME)) {
+  console.error(`Chrome not found at ${CHROME}. Set CHROME_PATH.`);
+  process.exit(2);
+}
+rmSync(out, { recursive: true, force: true });
+mkdirSync(out, { recursive: true });
+
+// ─── The real handler behind a tiny HTTP adapter, with a scripted model ───────
+
+const scriptedModel = {
+  async complete(_system, turns) {
+    const request = turns[0].text;
+    if (request.includes('invalid')) return { text: JSON.stringify({ ...DEMO_B, frameCount: 0 }) }; // never repairs
+    if (request.includes('unsupported')) return { text: '{"unsupported":"Audio cannot be drawn."}' };
+    // First try is wrong; after the repair turn it is right.
+    return { text: JSON.stringify(turns.length === 1 ? { ...DEMO_B, frameCount: 0 } : DEMO_B) };
+  },
+};
+const handler = createHandler({ env: { API_KEY }, llm: scriptedModel, log: () => {} });
+
+const api = http.createServer(async (req, res) => {
+  const chunks = [];
+  for await (const c of req) chunks.push(c);
+  const body = Buffer.concat(chunks).toString('utf8');
+  const result = await handler({
+    rawPath: new URL(req.url, 'http://x').pathname,
+    requestContext: { http: { method: req.method } },
+    headers: req.headers,
+    body: body === '' ? null : body,
+  });
+  res.writeHead(result.statusCode, result.headers);
+  res.end(result.body);
+});
+await new Promise((r) => api.listen(0, '127.0.0.1', r));
+const apiUrl = `http://127.0.0.1:${api.address().port}/generate`;
+
+// ─── Build and serve the Studio ──────────────────────────────────────────────
+
+execFileSync('node', ['scripts/copy-ruffle.mjs'], { cwd: root, stdio: 'ignore' });
+process.env.VITE_GENERATE_URL = apiUrl;
+process.env.VITE_API_KEY = API_KEY;
+await build({ root, logLevel: 'error', build: { outDir: join(out, 'dist'), emptyOutDir: true, sourcemap: false } });
+const server = await preview({
+  root,
+  logLevel: 'error',
+  build: { outDir: join(out, 'dist') },
+  preview: { host: '127.0.0.1', port: 0, strictPort: false },
+});
+const siteUrl = server.resolvedUrls.local[0];
+
+// ─── Tiny test harness ───────────────────────────────────────────────────────
+
+const results = [];
+const check = (name, pass, detail = '') => {
+  results.push({ name, pass: Boolean(pass), detail });
+  console.log(`${pass ? '  ok  ' : ' FAIL '} ${name}${pass || detail === '' ? '' : `\n         ${detail}`}`);
+};
+const sha = (buf) => createHash('sha256').update(buf).digest('hex');
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+const browser = await puppeteer.launch({
+  executablePath: CHROME,
+  headless: true,
+  args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--hide-scrollbars'],
+  defaultViewport: { width: 1280, height: 1500 },
+});
+
+async function newPage(options = {}) {
+  const page = await browser.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
+  page.on('console', (m) => m.type() === 'error' && errors.push(`console: ${m.text()}`));
+  if (options.reducedMotion) {
+    await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
+  }
+  await page.goto(siteUrl, { waitUntil: 'networkidle0' });
+  return { page, errors };
+}
+
+const status = (page) => page.$eval('[role=status]', (el) => el.textContent.trim());
+const waitStatus = (page, re, timeout = 30000) =>
+  page.waitForFunction(
+    (src) => new RegExp(src).test(document.querySelector('[role=status]')?.textContent ?? ''),
+    { timeout },
+    re.source,
+  );
+
+async function button(page, name) {
+  const handle = await page.waitForFunction(
+    (n) => [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === n && !b.disabled),
+    { timeout: 15000 },
+    name,
+  );
+  return handle.asElement();
+}
+const click = async (page, name) => (await button(page, name)).click();
+
+const setTextarea = (page, selector, value) =>
+  page.evaluate(
+    (sel, v) => {
+      const el = document.querySelector(sel);
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(el, v);
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    },
+    selector,
+    value,
+  );
+const editorText = (page) => page.$eval('textarea.editor', (el) => el.value);
+const selection = (page) =>
+  page.$eval('textarea.editor', (el) => ({
+    start: el.selectionStart,
+    end: el.selectionEnd,
+    text: el.value.slice(el.selectionStart, el.selectionEnd),
+  }));
+const previewShot = async (page) => (await page.$('[data-testid=preview]')).screenshot();
+
+/**
+ * Measure the screenshot instead of guessing from its file size: how many bright
+ * green pixels there are, and in how many of 8 horizontal bands they appear.
+ * Rain that falls everywhere fills many bands; a single moving line fills one.
+ */
+const greenStats = (page, png) =>
+  page.evaluate(async (b64) => {
+    const img = new Image();
+    img.src = `data:image/png;base64,${b64}`;
+    await img.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = img.width;
+    canvas.height = img.height;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(img, 0, 0);
+    const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    const bands = new Array(8).fill(0);
+    let bright = 0;
+    for (let y = 0; y < canvas.height; y++) {
+      for (let x = 0; x < canvas.width; x++) {
+        const i = (y * canvas.width + x) * 4;
+        if (data[i + 1] > 200 && data[i] < 120 && data[i + 2] < 80) {
+          bright++;
+          bands[Math.min(7, Math.floor((y / canvas.height) * 8))]++;
+        }
+      }
+    }
+    return { bright, bandsUsed: bands.filter((n) => n >= 6).length };
+  }, png.toString('base64'));
+
+async function waitForDownload(dir, ms = 10000) {
+  const until = Date.now() + ms;
+  while (Date.now() < until) {
+    const files = readdirSync(dir).filter((f) => f.endsWith('.swf'));
+    if (files.length > 0) return files[0];
+    await sleep(100);
+  }
+  return null;
+}
+
+try {
+  // ── 1. Load ────────────────────────────────────────────────────────────────
+  console.log('\nLoad');
+  const { page, errors } = await newPage();
+  check('page title and heading', (await page.title()) === 'Vibe-to-SWF Studio' && (await page.$eval('h1', (e) => e.textContent)) === 'Vibe-to-SWF');
+  check('initial status is idle', /Ready\. Describe an animation/.test(await status(page)));
+
+  // ── 2. Example A: compile in a worker, play in Ruffle ──────────────────────
+  console.log('\nExample A (browser worker + Ruffle)');
+  await click(page, 'Neon digital rain');
+  await waitStatus(page, /^Ready: Neon digital rain/);
+  const expectedA = compile(DEMO_A, { format: 'cws' });
+  const shownHash = await page.$eval('.build-info code', (e) => e.getAttribute('title'));
+  check('worker hash equals the hash computed in Node', shownHash === expectedA.hash, `${shownHash} vs ${expectedA.hash}`);
+  check('manifest shows 60 frames at 24 fps', /60 frames at 24 fps/.test(await page.$eval('.build-info', (e) => e.textContent)));
+
+  await page.waitForSelector('.ruffle-player', { timeout: 15000 });
+  await sleep(1500);
+  const shot1 = await previewShot(page);
+  await sleep(450);
+  const shot2 = await previewShot(page);
+  writeFileSync(join(out, 'example-a.png'), shot2);
+  const green = await greenStats(page, shot2);
+  check('Ruffle draws bright green rain', green.bright > 200, JSON.stringify(green));
+  check('the rain fills the canvas vertically, not one line', green.bandsUsed >= 5, `bright green appears in ${green.bandsUsed} of 8 bands`);
+  check('the animation moves between frames', !shot1.equals(shot2));
+
+  // ── 3. Pause / Play ────────────────────────────────────────────────────────
+  console.log('\nPause and play');
+  await click(page, 'Pause');
+  await sleep(400);
+  const p1 = await previewShot(page);
+  await sleep(600);
+  const p2 = await previewShot(page);
+  check('paused preview is frozen', p1.equals(p2));
+  check('the control now reads "Play" and is pressed', (await page.$eval('button[aria-pressed]', (b) => `${b.textContent.trim()}|${b.getAttribute('aria-pressed')}`)) === 'Play|true');
+  await click(page, 'Play');
+  await sleep(400);
+  const q1 = await previewShot(page);
+  await sleep(500);
+  const q2 = await previewShot(page);
+  check('playing again moves', !q1.equals(q2));
+
+  // ── 4. Export is exactly what is previewed ─────────────────────────────────
+  console.log('\nExport');
+  const dl = mkdtempSync(join(tmpdir(), 'vts-e2e-'));
+  const cdp = await page.createCDPSession();
+  await cdp.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: dl });
+  await click(page, 'Export SWF');
+  const file = await waitForDownload(dl);
+  check('a .swf file was downloaded', file !== null);
+  if (file !== null) {
+    const bytes = readFileSync(join(dl, file));
+    check('file name is <slug>-<hash12>.swf', file === `neon-digital-rain-${expectedA.hash.slice(0, 12)}.swf`, file);
+    check('downloaded bytes equal the Node build, byte for byte', Buffer.from(expectedA.swfBytes).equals(bytes));
+    check('downloaded SHA-256 equals the hash shown in the page', sha(bytes) === shownHash);
+    check('file starts with the CWS signature', bytes.subarray(0, 3).toString() === 'CWS');
+  }
+
+  // ── 5. Switching format recompiles what is previewed ───────────────────────
+  console.log('\nFormat switch');
+  rmSync(dl, { recursive: true, force: true });
+  mkdirSync(dl);
+  await cdp.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: dl });
+  await (await page.waitForSelector('input[value=fws]')).click();
+  await waitStatus(page, /FWS\.$/);
+  const expectedFws = compile(DEMO_A, { format: 'fws' });
+  await click(page, 'Export SWF');
+  const fwsFile = await waitForDownload(dl);
+  check('FWS export is the uncompressed build', fwsFile !== null && Buffer.from(expectedFws.swfBytes).equals(readFileSync(join(dl, fwsFile))));
+  check('FWS is larger than CWS', expectedFws.swfBytes.byteLength > expectedA.swfBytes.byteLength);
+  await (await page.waitForSelector('input[value=cws]')).click();
+  await waitStatus(page, /CWS\.$/);
+  rmSync(dl, { recursive: true, force: true });
+
+  // ── 6. Demo C: hand-edit, diagnostics, jump to the problem ─────────────────
+  console.log('\nDemo C (diagnostics you can repair)');
+  const original = await editorText(page);
+  await setTextarea(page, 'textarea.editor', original.replace('"frameCount": 60', '"frameCount": 0'));
+  await click(page, 'Compile spec');
+  await waitStatus(page, /frameCount|must be/i);
+  check('status shows the error', (await page.$eval('.status', (e) => e.classList.contains('status-error'))));
+  check('the last good preview is kept and labelled', (await page.evaluate(() => document.body.textContent)).includes('Showing the last successful build.'));
+  const problemText = await page.$eval('#problems-heading + p + ul', (e) => e.textContent);
+  check('problem lists the JSON Pointer /frameCount', problemText.includes('/frameCount'), problemText);
+  await (await page.waitForSelector('button.problem')).click();
+  const sel = await selection(page);
+  check('clicking the problem selects the offending value in the editor', sel.text === '0', JSON.stringify(sel));
+  check('focus moved to the editor', await page.evaluate(() => document.activeElement?.classList.contains('editor')));
+  await page.screenshot({ path: join(out, 'demo-c-problems.png') });
+
+  await setTextarea(page, 'textarea.editor', '{\n  "version": "1.0",\n  "seed": }\n');
+  await click(page, 'Compile spec');
+  await page.waitForFunction(() => document.body.textContent.includes('JSON_SYNTAX'), { timeout: 10000 });
+  const syntax = await page.$eval('button.problem', (e) => e.textContent);
+  check('syntax error reports line and column', /Line 3, column 11/.test(syntax), syntax);
+  await (await page.waitForSelector('button.problem')).click();
+  const syn = await selection(page);
+  check('clicking a syntax error selects the offending character', syn.text === '}', JSON.stringify(syn));
+
+  await setTextarea(page, 'textarea.editor', original);
+  await click(page, 'Compile spec');
+  await waitStatus(page, /^Ready:/);
+  check('restoring the spec compiles again and clears the problems', (await page.$('button.problem')) === null);
+
+  // ── 7. Generate: the model is wrong once, the compiler sends it back ───────
+  console.log('\nGenerate (real handler, scripted model)');
+  await page.focus('#prompt');
+  await page.keyboard.type('three rainbow rings that spin');
+  await click(page, 'Generate');
+  await page.waitForSelector('[data-testid=hash-check]', { timeout: 30000 });
+  check('shows "Identical bytes in browser and server"', (await page.$eval('[data-testid=hash-check]', (e) => e.textContent)).includes('Identical bytes in browser and server'));
+  const attemptsText = await page.$eval('#attempts-heading ~ ol', (e) => e.textContent);
+  check('attempt 1 was rejected and attempt 2 accepted', /Attempt 1:\s*rejected, 1 problem/.test(attemptsText) && /Attempt 2:\s*accepted/.test(attemptsText), attemptsText);
+  check('the rejected attempt names /frameCount', attemptsText.includes('/frameCount'));
+  check('the generated spec is in the editor', (await editorText(page)).includes('"frameCount": 90'));
+  const serverHash = compile(DEMO_B, { format: 'cws' }).hash;
+  check('browser hash equals the server-reported hash', (await page.$eval('.build-info code', (e) => e.getAttribute('title'))) === serverHash);
+  await sleep(1200);
+  await (await page.$('[data-testid=preview]')).screenshot({ path: join(out, 'generated.png') });
+
+  // Editing the spec makes the server comparison not applicable, honestly.
+  await setTextarea(page, 'textarea.editor', (await editorText(page)).replace('"seed": 7', '"seed": 8'));
+  await click(page, 'Compile spec');
+  await waitStatus(page, /^Ready:/);
+  check('the identical-bytes badge disappears once the spec is edited', (await page.$('[data-testid=hash-check]')) === null);
+
+  // ── 8. Generate failures ───────────────────────────────────────────────────
+  console.log('\nGenerate failures');
+  await page.$eval('#prompt', (el) => (el.value = ''));
+  await setTextarea(page, '#prompt', 'an invalid request');
+  await click(page, 'Generate');
+  await waitStatus(page, /could not produce a valid Scene Spec/);
+  check('invalid: the last attempt is placed in the editor', (await editorText(page)).includes('"frameCount": 0'));
+  check('invalid: its problems are listed', (await page.$('button.problem')) !== null);
+  check('invalid: all 3 attempts are shown as rejected', ((await page.$eval('#attempts-heading ~ ol', (e) => e.textContent)).match(/rejected/g) ?? []).length === 3);
+  await page.screenshot({ path: join(out, 'generate-invalid.png') });
+
+  await setTextarea(page, '#prompt', 'an unsupported song');
+  await click(page, 'Generate');
+  await waitStatus(page, /Audio cannot be drawn/);
+  check('unsupported: the model\u2019s reason is shown', /can.t be drawn here: Audio cannot be drawn\./.test(await status(page)));
+
+  // ── 9. Accessibility basics ────────────────────────────────────────────────
+  console.log('\nAccessibility');
+  const audit = await page.evaluate(() => {
+    const name = (el) => {
+      const labelledby = el.getAttribute('aria-labelledby');
+      if (labelledby) return labelledby.split(/\s+/).map((id) => document.getElementById(id)?.textContent ?? '').join(' ').trim();
+      return (el.getAttribute('aria-label') || el.labels?.[0]?.textContent || el.textContent || '').trim();
+    };
+    const interactive = [...document.querySelectorAll('button, input, textarea, select, a[href]')];
+    return {
+      unnamed: interactive.filter((el) => name(el) === '').map((el) => el.outerHTML.slice(0, 80)),
+      h1: document.querySelectorAll('h1').length,
+      lang: document.documentElement.lang,
+      live: document.querySelector('[role=status][aria-live=polite]') !== null,
+      imgsUnlabelled: [...document.querySelectorAll('[role=img]')].filter((el) => !el.getAttribute('aria-label')).length,
+      duplicateIds: [...document.querySelectorAll('[id]')].map((e) => e.id).filter((id, i, a) => a.indexOf(id) !== i),
+    };
+  });
+  check('every control has an accessible name', audit.unnamed.length === 0, audit.unnamed.join(' | '));
+  check('one h1, a lang attribute, a polite live status region', audit.h1 === 1 && audit.lang === 'en' && audit.live);
+  check('the preview has an accessible description', audit.imgsUnlabelled === 0);
+  check('no duplicate ids', audit.duplicateIds.length === 0, audit.duplicateIds.join(','));
+
+  await page.reload({ waitUntil: 'networkidle0' });
+  await page.keyboard.press('Tab');
+  check('the first Tab stop is the skip link', await page.evaluate(() => document.activeElement?.textContent === 'Skip to preview'));
+  await page.keyboard.press('Tab');
+  check('the second Tab stop is the prompt', await page.evaluate(() => document.activeElement?.id === 'prompt'));
+
+  // Chrome logs every non-2xx fetch as a console error. Exactly two are expected
+  // here: the 422s from the "invalid" and "unsupported" scenarios. Anything else is a bug.
+  const expected422 = errors.filter((e) => /status of 422/.test(e));
+  const unexpected = errors.filter((e) => !/status of 422/.test(e));
+  check('the two expected 422 responses were logged', expected422.length === 2, `${expected422.length}`);
+  check('no other console or page errors', unexpected.length === 0, unexpected.join('\n         '));
+  await page.close();
+
+  // ── 10. Reduced motion starts paused ───────────────────────────────────────
+  console.log('\nReduced motion');
+  const rm = await newPage({ reducedMotion: true });
+  await click(rm.page, 'Concentric rings');
+  await waitStatus(rm.page, /^Ready:/);
+  check('animation starts paused when the user prefers reduced motion', (await rm.page.$eval('button[aria-pressed]', (b) => b.textContent.trim())) === 'Play');
+  await rm.page.close();
+} catch (e) {
+  check('e2e run completed without throwing', false, e instanceof Error ? e.stack : String(e));
+} finally {
+  await browser.close();
+  await server.close();
+  api.close();
+}
+
+const failed = results.filter((r) => !r.pass);
+console.log(`\n${results.length - failed.length}/${results.length} checks passed. Screenshots: ${out}`);
+process.exit(failed.length === 0 ? 0 : 1);

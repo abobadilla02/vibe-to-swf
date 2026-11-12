@@ -13,11 +13,16 @@ export function generateParticleStream(
   const stagger = params.stagger ?? 0;
 
   // Generate initial positions once using the seeded RNG
+  // Without spreadY every particle starts on the same row and they all move in
+  // lockstep: a single line sweeping down, not a stream. spreadY gives each
+  // particle its own starting row. The extra random draw happens only when it is
+  // used, so specs without it keep exactly the sequence they always had.
+  const spreadY = params.spreadY ?? 0;
   const initX: number[] = [];
   const initY: number[] = [];
   for (let i = 0; i < params.count; i++) {
     initX.push(params.originX + (rng() * params.spread - params.spread / 2));
-    initY.push(params.originY);
+    initY.push(spreadY > 0 ? params.originY + rng() * spreadY : params.originY);
   }
 
   const frames: LayerFrames = [];

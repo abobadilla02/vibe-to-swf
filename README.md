@@ -96,3 +96,36 @@ hooks, MCP) were used throughout development.
 ## License
 
 MIT — see [LICENSE](./LICENSE).
+
+---
+
+## Run the Studio
+
+```bash
+npm ci
+npm run build              # compile the libraries (the Studio imports their built output)
+cp apps/studio/.env.example apps/studio/.env.local   # optional, see below
+npm run dev -w apps/studio # http://localhost:5173
+```
+
+The two example buttons and the Scene Spec editor work with no backend at all: the
+compiler runs in a browser Web Worker and the result plays in a self-hosted Ruffle.
+To enable prompt generation, set `VITE_GENERATE_URL` (the Lambda Function URL ending
+in `/generate`) and `VITE_API_KEY` in `apps/studio/.env.local`.
+
+**About the API key.** It is compiled into the public JavaScript bundle, so anyone who
+opens the site can read it. It only deters casual abuse. The real limits live on the
+server: a 500-character prompt cap, bounded output tokens, a small repair-attempt
+budget, Lambda reserved concurrency, and a budget alarm (see the infra spec).
+
+### Checks
+
+```bash
+npm run check                 # build, type-check sources and tests, run every unit test
+npm run e2e -w apps/studio    # real Chrome: builds the Studio, runs the real generate
+                              # handler with a scripted model, and drives every flow
+npm run doctor -w services/generate   # read-only check of AWS Bedrock access
+```
+
+`e2e` needs Google Chrome (set `CHROME_PATH` if it is not in the default macOS
+location). It never calls AWS.

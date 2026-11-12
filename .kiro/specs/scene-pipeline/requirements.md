@@ -213,3 +213,17 @@ and the `compile()` pure function.
 The `wave` generator requires `axis` but implements vertical displacement only;
 `"x"` behaves like `"y"`. Prompts tell the model to use `"y"`. Either implement
 horizontal waves or drop the parameter.
+
+### Amendment: particle-stream spreadY (found by looking at a real screenshot)
+
+- **REQ-GEN-012** The `particle-stream` generator SHALL accept an optional `spreadY`
+  (points, >= 0). When greater than 0, each particle's starting y SHALL be
+  `originY + rng() * spreadY`, drawn once per particle immediately after its x draw.
+  When absent or 0, no extra random draw SHALL be made, so existing specs produce
+  byte-identical output.
+- **REQ-GEN-013** Without `spreadY` all particles share one row and move in lockstep,
+  which renders as a single moving line. Specs meant to fill the canvas (rain, snow,
+  sparks) SHALL set it; the LLM prompt and both worked examples do.
+- **PROP-GEN-007** With `spreadY` equal to the canvas height, starting rows cover at
+  least 6 of 8 horizontal bands, and after `frameCount` steps with
+  `speedY * frameCount` equal to the canvas height every particle is back at its start.

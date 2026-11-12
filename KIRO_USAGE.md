@@ -363,3 +363,63 @@ is not proven; the check to run after upgrading is `npm run doctor`.
 
 - Upgrade to a Paid plan (required before 2026-11-30 regardless; irreversible).
 - Submit the Anthropic use-case form with real company/use-case details.
+
+---
+
+## Phase 6: the Studio app (2026-11-01)
+
+### What was built
+
+`apps/studio` (React 19 + Vite 8): prompt box, bundled examples, an editable Scene
+Spec with click-to-jump diagnostics, a self-hosted Ruffle preview, pause/play (starts
+paused under reduced motion), CWS/FWS export, a build manifest, and a panel showing
+the model repairing its own output. `compile()` runs in a Web Worker with
+latest-wins and a timeout. The preview plays the same `Uint8Array` the Export button
+downloads.
+
+### Verified in a real browser, not just by unit tests
+
+`npm run e2e -w apps/studio` builds the Studio, runs the **real generate handler**
+(auth, validation, repair loop, compile, hash) with only the model scripted, and
+drives real Chrome through 44 checks: the worker's hash equals Node's; the downloaded
+file equals the Node build byte for byte (CWS and FWS); pause freezes the preview and
+play moves it; hand-editing a spec shows `/frameCount` and clicking it selects the
+offending `0`; a syntax error reports line and column and selects the character; a
+generation where the model is wrong once shows "rejected, then accepted" and the
+"identical bytes in browser and server" badge; failures show readable messages; basic
+accessibility checks pass. Unit tests added: 68 (locator, clients, state machine).
+
+### What looking at the output found
+
+1. **The hero demo was not rain.** The first screenshot showed all streaks on one
+   horizontal line, because every particle started on the same row. Tests for
+   "it moves" and "it is not blank" had passed. A pixel check was written first
+   (bright green in 2 of 8 vertical bands, red), then `spreadY` was added to the
+   generator (output unchanged when absent), then the check went green. Demo A's
+   golden hash changed on purpose; Demo B's did not. The prompt and worked example
+   now teach the model the same pattern.
+2. **My own checks were wrong three times**: a file-size threshold as a proxy for
+   "not blank", a Tab count off by one, and counting the two expected 422 responses
+   as errors. Each was fixed by measuring the real thing.
+3. **The locator's property test found two real edge cases**: the project's `"/"` means
+   the whole document while RFC 6901 says it means the key `""` (documented and pinned
+   by a test), and `-0` does not survive `JSON.stringify`. A 2000-run differential test
+   against `JSON.parse` confirms the hand-written parser accepts exactly JSON.
+4. Marking the libraries `sideEffects: false` cut the main bundle from 119 KB to 77 KB
+   gzipped; the compiler worker was byte-identical.
+5. A shell safety check blocked an edit because the README text contained a dev-server
+   command; the docs were written with the file tools instead.
+
+### Not verified (state this in the write-up)
+
+- **No live Bedrock call has succeeded.** The AWS account is the blocker (Free plan,
+  zero token quotas, first-use form not submitted); see the Phase 5 notes.
+- **Cross-engine determinism is not tested.** The e2e compares Node with Chrome, which
+  both run V8, so it proves bundling and worker parity, not that Safari or Firefox
+  produce the same float rounding. The "identical bytes" badge will reveal it if it
+  ever differs.
+- **Accessibility**: automated basics only. No screen-reader or manual keyboard
+  review has been done, so WCAG conformance is not claimed.
+- **The exported SWF has no background colour**; the preview sets one through Ruffle's
+  configuration, so another player will show white. Bytes are identical, rendering
+  context is not.

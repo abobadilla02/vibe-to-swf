@@ -9,7 +9,7 @@ function readUI32LE(b: Uint8Array, o: number): number {
 }
 
 // Updated intentionally only when the compile output format changes.
-const DEMO_A_GOLDEN_HASH = 'c766c4121c07fa1901260dd4719c5602621d49d8deb91d7290e3d52c19c49036';
+const DEMO_A_GOLDEN_HASH = '1a88d0ab353775b0b0b31f90055c3b1cabb69c5cf83bc159fa61a92369f38ef6';
 const DEMO_B_GOLDEN_HASH = '39731b2834ffe0ac6021f2c33820d296ab93ff3e68eabd4713274301d8b7b0d9';
 
 describe('compile() — Demo A', () => {

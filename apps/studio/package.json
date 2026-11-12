@@ -1,0 +1,35 @@
+{
+  "name": "@vts/studio",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "predev": "node scripts/copy-ruffle.mjs",
+    "dev": "vite",
+    "prebuild": "node scripts/copy-ruffle.mjs",
+    "build": "tsc -p tsconfig.json && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "e2e": "node e2e/run.mjs",
+    "clean": "rm -rf dist public/ruffle e2e/out"
+  },
+  "dependencies": {
+    "@vts/scene": "*",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@ruffle-rs/ruffle": "0.7.1",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.0",
+    "@vts/generate": "*",
+    "fast-check": "4.10.2",
+    "puppeteer-core": "25.17.0",
+    "typescript": "7.0.2",
+    "vite": "8.3.7",
+    "vitest": "5.0.5"
+  }
+}

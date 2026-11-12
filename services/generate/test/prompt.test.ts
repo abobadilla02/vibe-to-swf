@@ -100,3 +100,16 @@ describe('buildRepairTurn', () => {
     expect(buildRepairTurn([d(1)])).not.toContain('severity');
   });
 });
+
+describe('prompt — rain must not collapse into one line', () => {
+  it('tells the model to set spreadY for streams that should fill the screen', () => {
+    expect(prompt).toContain('"spreadY"?');
+    expect(prompt).toMatch(/ALWAYS set spreadY/);
+    expect(prompt).toMatch(/all move together as one line/);
+  });
+
+  it('the bundled rain example uses spreadY, so the model copies a good pattern', () => {
+    const rain = DEMO_A.layers.find((l) => l.generator === 'particle-stream')!;
+    expect((rain.params as { spreadY?: number }).spreadY).toBeGreaterThan(0);
+  });
+});

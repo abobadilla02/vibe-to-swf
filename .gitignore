@@ -7,3 +7,5 @@ coverage/
 *.swf
 cdk.out/
 .DS_Store
+apps/studio/public/ruffle/
+apps/studio/e2e/out/

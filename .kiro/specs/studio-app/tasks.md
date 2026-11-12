@@ -1,8 +1,8 @@
 # studio-app — Implementation Tasks
 
 **Version:** 0.2.0
-**Status:** Tasks 1 to 4 done and verified; Task 5 written but not run (needs your AWS
-credentials); Tasks 6 onward not started
+**Status:** Tasks 1 to 4 and 6 to 10 done and verified (378 unit tests, 44 real-browser checks).
+Task 5 (live Bedrock smoke) is written but blocked on AWS account access. Task 11 (infra) not started.
 
 Each task ends in something demoable and is verified by tests plus `tsc -b`.
 
@@ -42,28 +42,28 @@ Each task ends in something demoable and is verified by tests plus `tsc -b`.
 - `npm run smoke -w services/generate -- "a prompt"` runs the real pipeline
   against Bedrock using the caller's credentials and prints attempts and hash.
 
-## Task 6: Studio scaffold and compile worker  (REQ-WRK-001..003)
+## Task 6: Studio scaffold and compile worker  (REQ-WRK-001..003)  [DONE]
 
 - Vite 8 + React 19 + TypeScript project, exact versions.
 - `compile.worker.ts`, `compile-client.ts` with latest-wins and timeout.
 - Demo: Example A compiles in the worker and logs a hash equal to the golden hash.
 
-## Task 7: Ruffle preview, export and manifest  (REQ-STU-005..007, REQ-STU-011)
+## Task 7: Ruffle preview, export and manifest  (REQ-STU-005..007, REQ-STU-011)  [DONE]
 
 - Copy Ruffle assets at build; `RufflePreview`, `ExportButton`, format selector.
 - Demo: Example A and B play; the downloaded file's SHA-256 equals the shown hash.
 
-## Task 8: Editor, diagnostics and `locate`  (REQ-STU-003, REQ-STU-004)
+## Task 8: Editor, diagnostics and `locate`  (REQ-STU-003, REQ-STU-004)  [DONE]
 
 - `locate.ts` with PROP-STU-001; `SpecEditor`, `DiagnosticsList`.
 - Demo C: break Example B in the editor and click a diagnostic to jump to it.
 
-## Task 9: Generate client, attempts and hash check  (REQ-STU-001, 008..010)
+## Task 9: Generate client, attempts and hash check  (REQ-STU-001, 008..010)  [DONE]
 
 - `generate-client.ts`, `Attempts`, error mapping, hash comparison.
 - Demo: prompt in, preview out, attempts shown, "Identical bytes" badge.
 
-## Task 10: Accessibility and visual check  (REQ-STU-012, 013)
+## Task 10: Accessibility and visual check  (REQ-STU-012, 013)  [DONE: automated basics; manual screen-reader testing still needed]
 
 - Keyboard and live-region pass; reduced motion; headless Chrome screenshots.
 

@@ -64,6 +64,7 @@ const particleStreamParams = {
     originX: number,
     originY: number,
     spread: { type: 'number', minimum: 0 },
+    spreadY: { type: 'number', minimum: 0 },
     speedY: number,
     speedX: number,
     stagger: { type: 'number', minimum: 0 },

@@ -25,6 +25,7 @@ export const DEMO_A: SceneSpec = {
         originX: 275,
         originY: 0,
         spread: 550,
+        spreadY: 400, // each streak starts on its own row, so it reads as rain
         speedY: 6.667, // 400pt over 60 frames, so the loop is seamless
         stagger: 0,
       },
