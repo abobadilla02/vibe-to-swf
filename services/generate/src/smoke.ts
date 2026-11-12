@@ -22,7 +22,17 @@ const config = readLlmConfig(process.env);
 console.error(`model=${config.modelId} region=${config.region ?? '(default)'} maxTokens=${config.maxTokens}`);
 
 const started = Date.now();
-const result = await generateScene(prompt, createBedrockClient(config), { maxAttempts: config.maxAttempts });
+let result;
+try {
+  result = await generateScene(prompt, createBedrockClient(config), { maxAttempts: config.maxAttempts });
+} catch (e) {
+  // Operator-facing: show the provider's own words (the handler never does this for clients).
+  const cause = e instanceof Error && e.cause instanceof Error ? e.cause : undefined;
+  console.error(`\nThe model call failed: ${e instanceof Error ? e.message : String(e)}`);
+  if (cause) console.error(`  ${cause.name}: ${cause.message}`);
+  console.error('\nThis is usually account access, not code. Run: npm run doctor -w services/generate');
+  process.exit(1);
+}
 
 for (const a of result.attempts) {
   console.error(`attempt ${a.attempt}: ${a.ok ? 'ok' : 'rejected'}`);

@@ -40,3 +40,24 @@ before the infra CDK stack is written.
 ---
 
 _Detailed requirements, design, and tasks to be written in Phase 4._
+
+---
+
+## Account prerequisites (added 2026-11-01)
+
+The stack cannot work until the account itself is ready. See studio-app design
+section 5 for the evidence and `npm run doctor -w services/generate` for the check.
+
+- **REQ-INF-ACC-001** The account SHALL be on a Paid plan before deploy. A Free-plan
+  account is closed when its plan ends (observed expiry: 2026-11-30, before the
+  2026-12-04 deadline).
+- **REQ-INF-ACC-002** The Anthropic first-use form SHALL be submitted and the
+  Marketplace agreement SHALL be `AVAILABLE` for the configured model.
+- **REQ-INF-ACC-003** On-demand token quotas for the configured model SHALL be above
+  zero in the deploy region.
+- **REQ-INF-ACC-004** The deploy script SHALL run the doctor first and stop on failure,
+  so a broken account is reported before any resource is created.
+- **REQ-INF-ACC-005** The stack SHALL create an AWS Budgets alarm and Lambda reserved
+  concurrency, because the API key ships in the public SPA bundle (REQ-SEC-001).
+- **REQ-INF-ACC-006** Lambda SHALL use a Function URL (no 29s API Gateway cap) and
+  `nodejs24.x` until `nodejs26.x` is generally available.

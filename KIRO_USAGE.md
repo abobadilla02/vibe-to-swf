@@ -317,3 +317,49 @@ studio-app spec's decision table and in `tech.md`.
   slow, `BEDROCK_EXTRA_FIELDS` can carry an effort setting once confirmed live.
 - The root `package.json` says Node >= 26 while this machine runs 24.15; tests
   pass on 24. Align `engines` with the Lambda runtime decision.
+
+---
+
+## Phase 5 (continued): first contact with a real AWS account (2026-11-01)
+
+### What happened
+
+Running the smoke script against the real account failed with
+`AccessDeniedException: anthropic.claude-sonnet-5-5 is not available for this account`.
+Instead of changing model IDs, the account was inspected with read-only AWS CLI
+calls (nothing created, no prompts sent) and the cause turned out to be layered:
+
+1. The Anthropic first-use form was never submitted.
+2. The Marketplace agreement is `NOT_AVAILABLE` for every Anthropic model.
+3. The account is on the AWS Free plan, and all 47 daily token quotas are 0 and
+   not adjustable, so even Amazon Nova Pro (agreement available) is throttled.
+4. The Free plan expires 2026-11-30, four days before the deadline, which would
+   close the account and take the live demo down.
+
+Evidence level: items 1 to 4 were read from the account's own APIs. That the Free
+plan is the *cause* of items 2 and 3 is consistent with AWS community reports but
+is not proven; the check to run after upgrading is `npm run doctor`.
+
+### Tooling built from it
+
+- `services/generate/scripts/bedrock-doctor.sh` (`npm run doctor`): one read-only
+  command that checks credentials, plan, model availability, the first-use form
+  and quotas, and exits non-zero on a blocker. Validated against reality: for
+  Nova Pro it reported only the zero quotas, matching the live throttling error.
+- `smoke.ts` now prints a readable failure and points at the doctor instead of a
+  raw stack trace.
+
+### Bugs in my own tooling, caught by running it
+
+- The AWS CLI applies `--query` to each result page separately, so the quota check
+  read only the first page and reported "could not read quotas". Fixed by counting
+  raw values across pages.
+- A patch using JavaScript `String.replace` mangled the script because `$'` in the
+  replacement text means "insert the rest of the string". The script was rewritten
+  whole; `bash -n` is now part of verifying it.
+- The first version hid the real error behind `2>/dev/null`; diagnostics now show it.
+
+### Open decisions (owner)
+
+- Upgrade to a Paid plan (required before 2026-11-30 regardless; irreversible).
+- Submit the Anthropic use-case form with real company/use-case details.

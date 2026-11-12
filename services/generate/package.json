@@ -13,7 +13,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "smoke": "tsc -b && node dist/smoke.js",
-    "clean": "rm -rf dist *.tsbuildinfo"
+    "clean": "rm -rf dist *.tsbuildinfo",
+    "doctor": "bash scripts/bedrock-doctor.sh"
   },
   "dependencies": {
     "@aws-sdk/client-bedrock-runtime": "3.1165.0",

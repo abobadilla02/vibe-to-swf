@@ -200,3 +200,29 @@ generates documents with `fast-check`.
 | Cross-engine `Math.sin/cos` last-bit differences | Hash comparison surfaces it instead of hiding it |
 | API key visible in bundle | REQ-SEC-001 limits |
 | Ruffle updates change behavior | Pin exact version; keep headless Chrome check |
+
+## 5. Account prerequisites (found by running against a real account, 2026-11-01)
+
+Code cannot fix these, and they were invisible until a live call was attempted:
+
+| Prerequisite | How to check | Observed |
+|--------------|--------------|----------|
+| Paid account plan | `aws freetier get-account-plan-state` | Free plan; expires 2026-11-30 |
+| Anthropic first-use form submitted | `aws bedrock get-use-case-for-model-access` | not submitted |
+| Marketplace agreement can be created | `get-foundation-model-availability` -> `agreementAvailability` | `NOT_AVAILABLE` for every Anthropic model |
+| Non-zero on-demand token quotas | `aws service-quotas list-service-quotas --service-code bedrock` | all 47 daily token quotas are 0 and not adjustable |
+| Credits last until judging | plan expiry vs 2026-12-04 | expire 4 days early |
+
+`npm run doctor -w services/generate` runs all of these read-only and exits non-zero
+on a blocker. Run it after any account change and before every deploy.
+
+**Schedule risk.** AWS documents that a Free-plan account whose plan ends without an
+upgrade is closed (content retained 90 days). If that happens before Dec 4 the live
+demo URL dies. Upgrading to a Paid plan is therefore required regardless of Bedrock,
+and it is irreversible (a Paid account cannot return to Free), so it is the owner's
+decision, not the agent's.
+
+**Contingency.** `LlmClient` is the only seam to the provider. If Bedrock cannot be
+unlocked in time, one new file implementing `complete(system, turns)` swaps the
+provider with no change to the prompt, repair loop, handler or Studio. The Studio's
+bundled examples and the hand-edit/diagnostics path work with no model at all.
