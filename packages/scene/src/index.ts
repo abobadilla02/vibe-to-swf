@@ -10,6 +10,7 @@ import { buildIR } from './passes/build-ir.js';
 import { buildShapeLibrary } from './passes/shape-library.js';
 import { expandLayers } from './passes/expand.js';
 import { quantize } from './passes/quantize.js';
+import { parseHexColor } from './color.js';
 import { assembleMovie } from './passes/assemble.js';
 import { validateSceneSpec } from './passes/validate.js';
 import { sha256Hex } from './sha256.js';
@@ -46,6 +47,13 @@ export interface CompileResult {
   diagnostics: Diagnostic[];
   manifest: Manifest;
   hash: string | null;
+}
+
+/** The opaque stage colour, or undefined when the spec has none (white stage). */
+function backgroundOf(spec: SceneSpec): { r: number; g: number; b: number } | undefined {
+  if (spec.background === undefined) return undefined;
+  const { r, g, b } = parseHexColor(spec.background);
+  return { r, g, b };
 }
 
 /**
@@ -96,6 +104,7 @@ export function compile(
     spec.canvas.height,
     spec.frameRate,
     options.swfVersion ?? 6,
+    backgroundOf(spec),
   );
 
   // Write SWF

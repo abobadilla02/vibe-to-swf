@@ -118,3 +118,31 @@ describe('applyAnimations', () => {
     expect(i).toEqual(inst({ x: 5 }));
   });
 });
+
+describe('assembleMovie — background', () => {
+  const entry: ShapeEntry = {
+    characterId: 1,
+    shape: { type: 'rect', width: 1, height: 1, fill: '#ffffff' },
+    fillRgba: { r: 255, g: 255, b: 255, a: 255 },
+  };
+  const lib: ShapeLibrary = { entries: new Map([['k', entry]]), nextId: 2 };
+  const layer: LayerIR = {
+    layerSpec: { id: 'a', generator: 'grid', params: { cols: 1, rows: 1, spacingX: 1, spacingY: 1 }, shape: entry.shape },
+    shapeEntry: entry,
+    spriteId: 2,
+    depthInMain: 1,
+    frames: [[inst()]],
+  };
+
+  it('puts SetBackgroundColor first, before every definition and the first ShowFrame', () => {
+    const movie = assembleMovie([layer], lib, 100, 100, 24, 6, { r: 1, g: 2, b: 3 });
+    expect(movie.tags[0]).toEqual({ tagType: 9, color: { r: 1, g: 2, b: 3 } });
+    expect(movie.tags.filter((t) => t.tagType === 9)).toHaveLength(1);
+    expect(movie.tags.findIndex((t) => t.tagType === 9)).toBeLessThan(movie.tags.findIndex((t) => t.tagType === 1));
+  });
+
+  it('adds nothing when no background is given', () => {
+    const movie = assembleMovie([layer], lib, 100, 100, 24);
+    expect(movie.tags.some((t) => t.tagType === 9)).toBe(false);
+  });
+});

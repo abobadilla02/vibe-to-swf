@@ -27,6 +27,8 @@ export interface SwfStructure {
   /** Raw UI16 frame rate value (e.g. 0x1800 = 24 fps in 8.8 fixed-point). */
   frameRateFixed: number;
   frameCount: number;
+  /** The stage colour from SetBackgroundColor, absent when the file has none (white stage). */
+  backgroundColor?: { r: number; g: number; b: number };
   tags: SwfTagSummary[];
 }
 
@@ -246,6 +248,9 @@ export function parseSwfStructure(bytes: Uint8Array): OracleResult {
 
   // ── 6. Iterate tag stream ─────────────────────────────────────────────────
   const tags: SwfTagSummary[] = [];
+  let showFrameSeen = false;
+  let backgroundCount = 0;
+  let backgroundColor: { r: number; g: number; b: number } | undefined;
 
   while (cursor < working.byteLength) {
     if (cursor + 2 > working.byteLength) {
@@ -287,6 +292,28 @@ export function parseSwfStructure(bytes: Uint8Array): OracleResult {
 
     tags.push({ tagType, payloadLength, offset: tagOffset });
 
+    if (tagType === 1) showFrameSeen = true;
+
+    if (tagType === 9) {
+      // SetBackgroundColor: exactly one RGB triple, once, before the first ShowFrame.
+      if (payloadLength !== 3) {
+        errors.push(`SetBackgroundColor at offset ${tagOffset} has payload length ${payloadLength}, expected 3`);
+      } else {
+        backgroundCount++;
+        backgroundColor = {
+          r: working[cursor]!,
+          g: working[cursor + 1]!,
+          b: working[cursor + 2]!,
+        };
+      }
+      if (backgroundCount > 1) {
+        errors.push(`More than one SetBackgroundColor tag (second at offset ${tagOffset})`);
+      }
+      if (showFrameSeen) {
+        errors.push(`SetBackgroundColor at offset ${tagOffset} comes after the first ShowFrame, so players ignore it`);
+      }
+    }
+
     if (tagType === 32) {
       const shapeError = checkDefineShape3(working, cursor, cursor + payloadLength);
       if (shapeError !== null) {
@@ -316,6 +343,7 @@ export function parseSwfStructure(bytes: Uint8Array): OracleResult {
     actualUncompressedLength,
     frameRateFixed,
     frameCount,
+    ...(backgroundColor === undefined ? {} : { backgroundColor }),
     tags,
   };
 

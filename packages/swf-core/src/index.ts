@@ -16,6 +16,7 @@ export type {
   Rgb,
   Rgba,
   RemoveObject2Tag,
+  SetBackgroundColorTag,
   ShapeRecord,
   ShowFrameTag,
   SpriteControlTag,
@@ -53,6 +54,8 @@ export {
   encodeShowFrame,
   encodeEnd,
   encodeRemoveObject2,
+  encodeSetBackgroundColor,
+  decodeSetBackgroundColor,
   decodeTagHeader,
 } from './tags/control.js';
 

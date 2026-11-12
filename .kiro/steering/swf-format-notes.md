@@ -172,3 +172,14 @@ end tangents. The radial error of one segment spanning angle θ on radius r is
 most 90°) that keeps it within the budget (default 0.5pt = 10 twips). A plain
 full ring is rotationally symmetric, so rotation is only visible when the ring
 has a gap (`sweep` < 360).
+
+## 20. The Stage Is White Unless the File Says Otherwise
+
+A SWF without a `SetBackgroundColor` tag (type 9) has a white stage in every player.
+The tag's payload is RGB (3 bytes, no alpha), it must appear at most once, and it must
+come before the first `ShowFrame`; players ignore it afterwards.
+
+**Rule:** Put the background in the file, never in the player. A viewer-side setting
+(for example Ruffle's `backgroundColor`) makes the preview differ from the export and
+hides a missing background until someone opens the file elsewhere. `writeSWF` rejects a
+duplicate or a late tag, and the oracle checks length, count and position itself.

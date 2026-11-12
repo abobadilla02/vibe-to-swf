@@ -44,7 +44,8 @@ export function loadRuffle(): Promise<void> {
         unmuteOverlay: 'hidden',
         splashScreen: false,
         logLevel: 'warn',
-        backgroundColor: '#101018',
+        // No backgroundColor here on purpose (REQ-STU-014): the stage colour belongs to the
+        // file. Overriding it in the player would make the preview differ from the export.
       },
     };
     const script = document.createElement('script');

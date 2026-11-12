@@ -178,7 +178,8 @@ type Resp = { id: number; ok: true;  bytes: Uint8Array; hash: string; manifest: 
 
 Verified setup (headless Chrome against `@ruffle-rs/ruffle@0.7.1`): set
 `window.RufflePlayer.config = { publicPath: '/ruffle/', autoplay: 'on',
-splashScreen: false, backgroundColor: '#101018' }` before loading
+splashScreen: false }` (deliberately no `backgroundColor`: the stage colour comes
+from the SWF itself, REQ-STU-014) before loading
 `/ruffle/ruffle.js` with a `<script>` tag (it cannot be bundled), then
 `createPlayer()` and `await player.ruffle().load({ data, swfFileName })`.
 Pause/Play use the player API. The player element is created once and reloaded

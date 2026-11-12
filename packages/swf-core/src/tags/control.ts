@@ -1,4 +1,5 @@
 import { BitReader, BitWriter } from '../bits.js';
+import type { Rgb } from '../types.js';
 
 /** Tag types that always use the long-form header regardless of payload size. */
 const ALWAYS_LONG_FORM = new Set([2, 22, 32, 83, 39]);
@@ -66,6 +67,22 @@ export function encodeEnd(w: BitWriter): void {
 export function encodeRemoveObject2(depth: number, w: BitWriter): void {
   encodeTagHeader(28, 2, w);
   w.writeUI16LE(depth);
+}
+
+/**
+ * Encode SetBackgroundColor (tag type 9): a short header with length 3, then R, G, B.
+ * Produces exactly [0x43, 0x02, R, G, B]. Callers validate the components.
+ */
+export function encodeSetBackgroundColor(color: Rgb, w: BitWriter): void {
+  encodeTagHeader(9, 3, w);
+  w.writeUI8(color.r);
+  w.writeUI8(color.g);
+  w.writeUI8(color.b);
+}
+
+/** Decode a SetBackgroundColor payload (the header has already been read). */
+export function decodeSetBackgroundColor(r: BitReader): Rgb {
+  return { r: r.readUI8(), g: r.readUI8(), b: r.readUI8() };
 }
 
 /**

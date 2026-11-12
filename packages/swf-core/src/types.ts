@@ -110,6 +110,9 @@ export type DefineShapeTag = {
   records: ShapeRecord[];
 };
 
+/** Stage colour (tag 9). Opaque RGB: SWF has no alpha here. At most one, before the first ShowFrame. */
+export type SetBackgroundColorTag = { tagType: 9; color: Rgb };
+
 export type ShowFrameTag = { tagType: 1 };
 export type EndTag = { tagType: 0 };
 export type RemoveObject2Tag = { tagType: 28; depth: number };
@@ -144,6 +147,7 @@ export type SwfTag =
   | DefineSpriteTag
   | PlaceObject2Tag
   | RemoveObject2Tag
+  | SetBackgroundColorTag
   | ShowFrameTag
   | EndTag;
 

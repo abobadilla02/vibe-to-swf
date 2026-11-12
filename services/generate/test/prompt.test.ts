@@ -113,3 +113,21 @@ describe('prompt — rain must not collapse into one line', () => {
     expect((rain.params as { spreadY?: number }).spreadY).toBeGreaterThan(0);
   });
 });
+
+describe('prompt — background (REQ-BG-005)', () => {
+  it('documents the background field in the schema skeleton and the advice', () => {
+    expect(prompt).toContain('"background": "<#RRGGBB stage color, opaque>"');
+    expect(prompt).toMatch(/Set the stage color with the top-level "background"/);
+    expect(prompt).toMatch(/white in every player/);
+  });
+
+  it('no longer suggests the full-canvas-rectangle workaround', () => {
+    expect(prompt).not.toMatch(/make the FIRST layer a "grid"/);
+    expect(prompt).toMatch(/Never use a full-canvas rectangle as a background/);
+  });
+
+  it('both worked examples set a background, so the model copies the pattern', () => {
+    expect(DEMO_A.background).toBe('#101018');
+    expect(DEMO_B.background).toBe('#101018');
+  });
+});

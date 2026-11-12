@@ -227,3 +227,23 @@ horizontal waves or drop the parameter.
 - **PROP-GEN-007** With `spreadY` equal to the canvas height, starting rows cover at
   least 6 of 8 horizontal bands, and after `frameCount` steps with
   `speedY * frameCount` equal to the canvas height every particle is back at its start.
+
+---
+
+## 12. Background (added 2026-11-01)
+
+- **REQ-BG-001** A Scene Spec MAY have a top-level `background`, a `"#RRGGBB"` string
+  (no alpha: SWF stage colours are opaque).
+- **REQ-BG-002** WHEN `background` is present, `compile()` SHALL emit SetBackgroundColor
+  as the first tag of the main timeline. WHEN absent it SHALL emit nothing, and the
+  output SHALL be byte-identical to what it was before this field existed.
+- **REQ-BG-003** An invalid `background` (wrong pattern, alpha digits, a colour name)
+  SHALL be reported at the JSON Pointer `/background`.
+- **REQ-BG-004** Demo A and Demo B SHALL set `background: "#101018"`, so the exported
+  file looks the same in every player as it does in the Studio.
+- **REQ-BG-005** The LLM prompt SHALL document `background` and SHALL NOT suggest the
+  old workaround of a full-canvas rectangle as the first layer.
+- **PROP-BG-001** For every spec without `background`, output bytes are unchanged from
+  the previous release.
+- **PROP-BG-002** For every spec with `background`, the oracle reads back exactly that
+  colour, and it is the first tag after the header.

@@ -23,6 +23,7 @@ import { encodeDefineSprite } from './tags/define-sprite.js';
 import {
   encodeEnd,
   encodeRemoveObject2,
+  encodeSetBackgroundColor,
   encodeShowFrame,
 } from './tags/control.js';
 import { encodePlaceObject2 } from './tags/place-object2.js';
@@ -56,6 +57,9 @@ function encodeTag(
     case 28:
       encodeRemoveObject2(tag.depth, w);
       break;
+    case 9:
+      encodeSetBackgroundColor(tag.color, w);
+      break;
     case 1:
       encodeShowFrame(w);
       break;
@@ -70,6 +74,54 @@ function encodeTag(
         path: `/tags/${tagIndex}`,
       });
   }
+}
+
+/**
+ * SetBackgroundColor rules (REQ-BGC-003): once, before the first ShowFrame, with a real
+ * 8-bit colour. Players ignore a late tag, so a late tag would silently lose the colour;
+ * out-of-range components would wrap when masked to a byte.
+ */
+function validateBackground(tags: readonly SwfTag[]): Diagnostic[] {
+  const diags: Diagnostic[] = [];
+  let seen = false;
+  let showFrameSeen = false;
+
+  tags.forEach((tag, i) => {
+    if (tag.tagType === 1) showFrameSeen = true;
+    if (tag.tagType !== 9) return;
+
+    const path = `/tags/${i}`;
+    if (seen) {
+      diags.push({
+        severity: 'error',
+        code: 'DUPLICATE_BACKGROUND',
+        message: 'A SWF may have only one SetBackgroundColor tag.',
+        path,
+      });
+    }
+    if (showFrameSeen) {
+      diags.push({
+        severity: 'error',
+        code: 'BACKGROUND_AFTER_SHOWFRAME',
+        message: 'SetBackgroundColor must come before the first ShowFrame; players ignore it afterwards.',
+        path,
+      });
+    }
+    for (const channel of ['r', 'g', 'b'] as const) {
+      const v = tag.color[channel];
+      if (!Number.isInteger(v) || v < 0 || v > 255) {
+        diags.push({
+          severity: 'error',
+          code: 'INVALID_COLOR',
+          message: `Background ${channel} must be an integer from 0 to 255, got ${v}.`,
+          path: `${path}/color/${channel}`,
+        });
+      }
+    }
+    seen = true;
+  });
+
+  return diags;
 }
 
 export function writeSWF(movie: SwfMovie, options: WriteOptions): WriteResult {
@@ -92,6 +144,7 @@ export function writeSWF(movie: SwfMovie, options: WriteOptions): WriteResult {
       path: '/version',
     });
   }
+  diags.push(...validateBackground(movie.tags));
   if (diags.some((d) => d.severity === 'error')) {
     return { bytes: null, diagnostics: diags };
   }

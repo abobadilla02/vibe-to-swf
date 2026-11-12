@@ -216,3 +216,83 @@ describe('parseSwfStructure — DefineShape3 and FrameCount checks', () => {
     expect(r.diagnostics.some((d) => d.code === 'FRAME_COUNT_MISMATCH')).toBe(true);
   });
 });
+
+// ─── SetBackgroundColor (REQ-BGC-005) ────────────────────────────────────────
+
+describe('parseSwfStructure — SetBackgroundColor', () => {
+  const withBg = (r: number, g: number, b: number): SwfMovie => ({
+    ...MINIMAL_MOVIE,
+    tags: [{ tagType: 9, color: { r, g, b } }, { tagType: 1 }],
+  });
+
+  /** Insert raw tag bytes at `at` in an FWS file and fix up FileLength. */
+  function splice(bytes: Uint8Array, at: number, tag: number[]): Uint8Array {
+    const out = new Uint8Array(bytes.length + tag.length);
+    out.set(bytes.subarray(0, at), 0);
+    out.set(tag, at);
+    out.set(bytes.subarray(at), at + tag.length);
+    const n = out.length;
+    out[4] = n & 0xff;
+    out[5] = (n >>> 8) & 0xff;
+    out[6] = (n >>> 16) & 0xff;
+    out[7] = (n >>> 24) & 0xff;
+    return out;
+  }
+  const BG_TAG = [0x43, 0x02, 9, 9, 9];
+
+  it('reads the colour back and finds the tag first in the stream', () => {
+    const { bytes } = writeSWF(withBg(16, 16, 24), { format: 'fws' });
+    const r = parseSwfStructure(bytes!);
+    expect(r.errors).toEqual([]);
+    expect(r.structure?.backgroundColor).toEqual({ r: 16, g: 16, b: 24 });
+    expect(r.structure?.tags[0]).toMatchObject({ tagType: 9, payloadLength: 3 });
+  });
+
+  it('reports no colour for a file without one (a white stage)', () => {
+    const { bytes } = writeSWF(MINIMAL_MOVIE, { format: 'fws' });
+    expect(parseSwfStructure(bytes!).structure?.backgroundColor).toBeUndefined();
+  });
+
+  it('works through CWS compression', () => {
+    const { bytes } = writeSWF(withBg(1, 2, 3), { format: 'cws' });
+    expect(parseSwfStructure(bytes!).structure?.backgroundColor).toEqual({ r: 1, g: 2, b: 3 });
+  });
+
+  it('PROP-BGC-002: reads back whatever colour writeSWF was given', () => {
+    fc.assert(
+      fc.property(fc.integer({ min: 0, max: 255 }), fc.integer({ min: 0, max: 255 }), fc.integer({ min: 0, max: 255 }), (r, g, b) => {
+        const { bytes } = writeSWF(withBg(r, g, b), { format: 'fws' });
+        const parsed = parseSwfStructure(bytes!);
+        expect(parsed.ok).toBe(true);
+        expect(parsed.structure?.backgroundColor).toEqual({ r, g, b });
+      }),
+      { numRuns: 200 },
+    );
+  });
+
+  it('rejects a second SetBackgroundColor (a file the writer would refuse to make)', () => {
+    const { bytes } = writeSWF(withBg(1, 1, 1), { format: 'fws' });
+    const first = parseSwfStructure(bytes!).structure!.tags[0]!.offset;
+    const result = parseSwfStructure(splice(bytes!, first + 5, BG_TAG));
+    expect(result.ok).toBe(false);
+    expect(result.errors.some((e) => e.includes('More than one SetBackgroundColor'))).toBe(true);
+  });
+
+  it('rejects one placed after the first ShowFrame, because players ignore it', () => {
+    const { bytes } = writeSWF(MINIMAL_MOVIE, { format: 'fws' }); // ShowFrame, End
+    const endOffset = parseSwfStructure(bytes!).structure!.tags[1]!.offset;
+    const result = parseSwfStructure(splice(bytes!, endOffset, BG_TAG));
+    expect(result.ok).toBe(false);
+    expect(result.errors.some((e) => e.includes('after the first ShowFrame'))).toBe(true);
+  });
+
+  it('rejects a payload that is not exactly 3 bytes', () => {
+    const { bytes } = writeSWF(withBg(1, 2, 3), { format: 'fws' });
+    const corrupt = new Uint8Array(bytes!);
+    const at = parseSwfStructure(corrupt).structure!.tags[0]!.offset;
+    corrupt[at] = 0x42; // (9 << 6) | 2: claims 2 bytes
+    const result = parseSwfStructure(corrupt);
+    expect(result.ok).toBe(false);
+    expect(result.errors.some((e) => e.includes('payload length 2, expected 3'))).toBe(true);
+  });
+});

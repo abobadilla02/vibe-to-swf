@@ -423,3 +423,53 @@ accessibility checks pass. Unit tests added: 68 (locator, clients, state machine
 - **The exported SWF has no background colour**; the preview sets one through Ruffle's
   configuration, so another player will show white. Bytes are identical, rendering
   context is not.
+
+---
+
+## Phase 7: the file carries its own background (2026-11-01)
+
+### The problem it closes
+
+The Phase 6 notes listed a gap: the exported SWF had no background colour, and the
+Studio hid that by forcing a dark stage through Ruffle's configuration. The bytes were
+identical to the preview, but the file would have shown a white stage in any other
+player. For a project whose claim is "preview = export", that was a real hole.
+
+### What was done, spec first
+
+Requirements went in before code: `REQ-BGC-001..005` and two properties in swf-core,
+`REQ-BG-001..005` and two properties in scene-pipeline, `REQ-STU-014` in the Studio,
+and steering rule 20. Then: SetBackgroundColor (tag 9) in swf-core with a writer that
+rejects a duplicate, a late tag, or an out-of-range channel; an oracle that checks the
+tag's length, count and position itself and reports the colour; an optional
+`background` ("#RRGGBB") in the Scene Spec; the prompt now teaches `background` instead
+of the old full-canvas-rectangle workaround; and the Studio stopped overriding the
+stage in the player.
+
+### What proved it works
+
+- **Nothing else moved.** Removing `background` from Demo A and Demo B reproduces their
+  previous golden hashes exactly (the old values are kept as constants), and the
+  feature adds exactly 5 bytes to an FWS file. Only the two examples that opted in got
+  new hashes.
+- **Real pixels, in both directions.** In Chrome the example renders on `#101018`, and
+  the same animation with the line removed renders on white, exactly what another
+  player shows. The second check is what proves the first is not a coincidence of the
+  page's own styling.
+- **The downloaded file itself** contains `43 02 10 10 18` as its first tag.
+- Totals: 413 unit tests, 50 browser checks, clean type-check.
+
+### Mistakes caught on the way
+
+My new browser check hard-coded "the first tag is at byte 13", true only for the empty
+rectangle of a toy movie. A 550 by 400 pt canvas needs a 9-byte rectangle, so the tag is
+at byte 21. The bytes at 21 were right; the offset was wrong. I confirmed that by
+reading the real file before changing the check, then made it compute the offset from
+the header. One test label also overclaimed ("the oracle-visible background") when it
+only inspected editor text; it now says what it checks.
+
+### Still not verified
+
+Only Ruffle was used to render the file. Other players (and the legacy Flash Player) were
+not available, so "looks the same everywhere" rests on the SWF format rule and the
+oracle, not on a second renderer.

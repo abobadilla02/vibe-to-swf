@@ -25,6 +25,7 @@ Reply with exactly one JSON object and nothing else: no prose, no markdown, no c
   "version": "1.0",
   "seed": <integer; drives all randomness, any value>,
   "canvas": { "width": <points>, "height": <points> },   // each at most ${L.maxCanvasPt}; default 550 x 400
+  "background": "<#RRGGBB stage color, opaque>",         // optional, but almost always wanted: see below
   "frameRate": <frames per second, at most ${L.maxFrameRate}>,    // 24 for most scenes, 30 for smooth rotation
   "frameCount": <integer 1..${L.maxFrames}>,                      // the length of the loop in frames
   "layers": [ <Layer>, ... ]                             // 1..${L.maxLayers} layers; the first layer is drawn at the back
@@ -70,7 +71,7 @@ Rotation and scale pivot around the shape's origin, so use circle/ring (centered
 
 # Making good scenes
 - The scene loops forever, so build seamless loops: use "cycle": true; make rotations whole turns ("to" a multiple of 360, or -360 to spin the other way); use integer "cycles"; for particle-stream pick speedY so that speedY * frameCount is a whole multiple of the canvas height (for example height 400, 60 frames, speedY 6.667).
-- Layers draw in order. There is no background setting: for a dark or colored background make the FIRST layer a "grid" with cols 1, rows 1 and one large "rect" covering the canvas.
+- Layers draw in order, the first at the back. Set the stage color with the top-level "background" ("#RRGGBB", six hex digits, no alpha). Without it the stage is white in every player. Choose one that suits the scene: a deep dark color such as "#101018" for neon, glow and night scenes, a light one for soft or pastel scenes. Never use a full-canvas rectangle as a background.
 - Vary colors, sizes and speeds across layers for depth; prefer bold saturated palettes unless asked otherwise. Give different rings or layers different rotation speeds and pulse "cycles".
 - Keep it simple and legible: a few layers, each with a clear role.
 - Text, letters and glyphs cannot be drawn directly; approximate them with small rects (for example falling characters as short rect streaks).

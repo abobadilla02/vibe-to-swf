@@ -484,3 +484,12 @@ assert(hash === RAIN_SMOKE_GOLDEN_HASH, `Golden hash mismatch: ${hash}`);
 Drag-and-drop into the Ruffle web player (https://ruffle.rs/demo) — a green
 rectangle moves downward over 60 frames and loops. All property tests pass.
 This proves readiness for the scene-pipeline spec.
+
+---
+
+## Task 9: SetBackgroundColor  [DONE, 2026-11-01]
+
+Tag type 9 (`[0x43, 0x02, R, G, B]`): codec, `writeSWF` validation (`DUPLICATE_BACKGROUND`,
+`BACKGROUND_AFTER_SHOWFRAME`, `INVALID_COLOR`), sprite skip, and an independent oracle
+check of length, count and position. See requirements section 15 and steering rule 20.
+Tests: `test/background.test.ts` (15) and 7 oracle tests, including hand-built malformed files.

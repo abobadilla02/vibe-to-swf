@@ -300,3 +300,28 @@ These SHALL be verified using `fast-check` with ≥ 1000 runs per property.
 - **PROP-OR-001** `∀ movie: SwfMovie →`
   `parseSwfStructure(writeSWF(movie,{format:'fws'}).bytes!)` succeeds without errors,
   and the returned tag count equals `movie.tags.length + 1` (the appended End tag).
+
+---
+
+## 15. SetBackgroundColor (added 2026-11-01)
+
+A SWF with no SetBackgroundColor tag shows a white stage in any player. The preview
+used to hide this with a player-side setting, so exported files looked different
+elsewhere.
+
+- **REQ-BGC-001** The system SHALL encode SetBackgroundColor (tag type 9) with a
+  3-byte RGB payload (no alpha) using the short-form header, so the tag is exactly
+  `[0x43, 0x02, R, G, B]`.
+- **REQ-BGC-002** The system SHALL decode SetBackgroundColor back to `{ r, g, b }`.
+- **REQ-BGC-003** `writeSWF` SHALL return an error diagnostic `DUPLICATE_BACKGROUND`
+  (path of the second tag) when the main timeline contains more than one
+  SetBackgroundColor, and `BACKGROUND_AFTER_SHOWFRAME` when one appears after the first
+  ShowFrame, because players ignore it there and the colour would be silently lost.
+- **REQ-BGC-004** SetBackgroundColor SHALL NOT be written inside a DefineSprite; the
+  sprite encoder SHALL skip it with the existing `UNKNOWN_SPRITE_TAG` warning.
+- **REQ-BGC-005** The oracle SHALL independently verify that every tag 9 has a payload
+  of exactly 3 bytes, that there is at most one, and that it precedes the first
+  ShowFrame, and SHALL report the colour it read.
+- **PROP-BGC-001** For every RGB colour, `decode(encode(color))` equals the colour.
+- **PROP-BGC-002** For every RGB colour, the oracle reads back from `writeSWF` output
+  the same colour that was written.

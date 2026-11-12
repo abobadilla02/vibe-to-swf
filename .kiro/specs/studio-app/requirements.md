@@ -63,6 +63,9 @@
 - **REQ-STU-013** The Studio SHALL NOT persist the prompt, spec or API key in
   browser storage, and SHALL send nothing to any host except the configured
   generate URL.
+- **REQ-STU-014** The Studio SHALL NOT set or override the stage background in the
+  player configuration. The preview shows the SWF as any other player will: its own
+  SetBackgroundColor if it has one, otherwise white.
 
 ## 2. Compile worker
 

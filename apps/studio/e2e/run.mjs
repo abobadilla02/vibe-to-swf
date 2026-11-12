@@ -146,6 +146,33 @@ const previewShot = async (page) => (await page.$('[data-testid=preview]')).scre
  * green pixels there are, and in how many of 8 horizontal bands they appear.
  * Rain that falls everywhere fills many bands; a single moving line fills one.
  */
+/**
+ * The stage colour of a preview screenshot: the most common colour among four points
+ * just inside its corners (a streak can cover one point, rarely more).
+ */
+const stageColor = (page, png) =>
+  page.evaluate(async (b64) => {
+    const img = new Image();
+    img.src = `data:image/png;base64,${b64}`;
+    await img.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = img.width;
+    canvas.height = img.height;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(img, 0, 0);
+    const m = 8;
+    const points = [[m, m], [img.width - m, m], [m, img.height - m], [img.width - m, img.height - m]];
+    const seen = new Map();
+    for (const [x, y] of points) {
+      const [r, g, b] = ctx.getImageData(x, y, 1, 1).data;
+      const key = `${r},${g},${b}`;
+      seen.set(key, (seen.get(key) ?? 0) + 1);
+    }
+    const [best] = [...seen.entries()].sort((a, c) => c[1] - a[1]);
+    return best[0].split(',').map(Number);
+  }, png.toString('base64'));
+const near = (rgb, want, tolerance = 4) => rgb.every((v, i) => Math.abs(v - want[i]) <= tolerance);
+
 const greenStats = (page, png) =>
   page.evaluate(async (b64) => {
     const img = new Image();
@@ -250,11 +277,45 @@ try {
   const expectedFws = compile(DEMO_A, { format: 'fws' });
   await click(page, 'Export SWF');
   const fwsFile = await waitForDownload(dl);
-  check('FWS export is the uncompressed build', fwsFile !== null && Buffer.from(expectedFws.swfBytes).equals(readFileSync(join(dl, fwsFile))));
+  const fwsBytes = fwsFile === null ? Buffer.alloc(0) : readFileSync(join(dl, fwsFile));
+  check('FWS export is the uncompressed build', fwsFile !== null && Buffer.from(expectedFws.swfBytes).equals(fwsBytes));
+  // The first tag follows the 8-byte header, the frame-size RECT (5-bit Nbits, then four
+  // Nbits-wide fields, padded to a byte), a 2-byte frame rate and a 2-byte frame count.
+  const rectBytes = Math.ceil((5 + 4 * (fwsBytes[8] >> 3)) / 8);
+  const firstTag = 8 + rectBytes + 2 + 2;
+  check(
+    'the downloaded file itself carries SetBackgroundColor #101018 as its first tag',
+    Array.from(fwsBytes.subarray(firstTag, firstTag + 5)).join(',') === [0x43, 0x02, 0x10, 0x10, 0x18].join(','),
+    `bytes at ${firstTag}: ${Array.from(fwsBytes.subarray(firstTag, firstTag + 5)).join(',')}`,
+  );
   check('FWS is larger than CWS', expectedFws.swfBytes.byteLength > expectedA.swfBytes.byteLength);
   await (await page.waitForSelector('input[value=cws]')).click();
   await waitStatus(page, /CWS\.$/);
   rmSync(dl, { recursive: true, force: true });
+
+  // ── 5b. The stage colour comes from the file, not from the player ──────────
+  console.log('\nBackground (REQ-STU-014)');
+  const withBackground = await editorText(page);
+  await sleep(300);
+  check('with background "#101018" the stage renders as that colour', near(await stageColor(page, await previewShot(page)), [16, 16, 24]));
+  check('the example spec carries its own background setting', withBackground.includes('"background": "#101018"'));
+
+  const noBackground = withBackground.replace(/\n  "background": "#101018",/, '');
+  check('(test setup) the background line was removed', noBackground !== withBackground);
+  await setTextarea(page, 'textarea.editor', noBackground);
+  await click(page, 'Compile spec');
+  await waitStatus(page, /^Ready:/);
+  await sleep(1200);
+  const whiteShot = await previewShot(page);
+  writeFileSync(join(out, 'no-background.png'), whiteShot);
+  const white = await stageColor(page, whiteShot);
+  check('without a background the same animation renders on a white stage, like any other player', near(white, [255, 255, 255]), `corner colour ${white}`);
+
+  await setTextarea(page, 'textarea.editor', withBackground);
+  await click(page, 'Compile spec');
+  await waitStatus(page, /^Ready:/);
+  await sleep(1200);
+  check('restoring the background brings the dark stage back', near(await stageColor(page, await previewShot(page)), [16, 16, 24]));
 
   // ── 6. Demo C: hand-edit, diagnostics, jump to the problem ─────────────────
   console.log('\nDemo C (diagnostics you can repair)');

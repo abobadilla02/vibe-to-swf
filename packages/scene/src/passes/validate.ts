@@ -161,6 +161,8 @@ const SCENE_SPEC_SCHEMA = strict({
     }),
     frameRate: { type: 'number', exclusiveMinimum: 0, maximum: SCENE_LIMITS.maxFrameRate },
     frameCount: { type: 'integer', minimum: 1, maximum: MAX_FRAMES },
+    // Six hex digits only: the stage colour is opaque, so an alpha pair is an error, not ignored.
+    background: { type: 'string', pattern: '^#[0-9a-fA-F]{6}$' },
     layers: {
       type: 'array',
       minItems: 1,

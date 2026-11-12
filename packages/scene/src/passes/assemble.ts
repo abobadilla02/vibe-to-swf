@@ -4,6 +4,7 @@ import type {
   FillStyle,
   Matrix,
   PlaceObject2Tag,
+  Rgb,
   ShapeRecord,
   ShowFrameTag,
   SpriteControlTag,
@@ -31,8 +32,13 @@ export function assembleMovie(
   canvasHeightPt: number,
   frameRate: number,
   swfVersion = 6,
+  background?: Rgb,
 ): SwfMovie {
   const tags: SwfTag[] = [];
+
+  // The stage colour must come before the first ShowFrame; first of all is simplest.
+  // Without it the stage is white in every player, so the file carries its own.
+  if (background !== undefined) tags.push({ tagType: 9, color: background });
 
   // 1. Emit one DefineShape3 per unique shape in the library
   for (const [, entry] of shapeLib.entries) {

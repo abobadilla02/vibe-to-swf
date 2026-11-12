@@ -14,6 +14,7 @@ export const DEMO_A: SceneSpec = {
   version: '1.0',
   seed: 2026,
   canvas: { width: 550, height: 400 },
+  background: '#101018', // dark stage, stored in the file so every player shows it
   frameRate: 24,
   frameCount: 60,
   layers: [
@@ -86,6 +87,7 @@ export const DEMO_B: SceneSpec = {
   version: '1.0',
   seed: 7,
   canvas: { width: 550, height: 400 },
+  background: '#101018',
   frameRate: 30,
   frameCount: 90,
   layers: [

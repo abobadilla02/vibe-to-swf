@@ -9,6 +9,11 @@ export interface SceneSpec {
   canvas: { width: number; height: number }; // points
   frameRate: number;
   frameCount: number;
+  /**
+   * Stage colour, "#RRGGBB" (opaque; SWF stage colours have no alpha). Written into the
+   * file as SetBackgroundColor so every player shows it. Absent means a white stage.
+   */
+  background?: string;
   layers: LayerSpec[];
 }
 
