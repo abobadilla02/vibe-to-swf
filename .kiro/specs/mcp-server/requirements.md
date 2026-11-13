@@ -1,36 +1,71 @@
 # mcp-server — Requirements
 
-**Version:** 0.1.0
-**Status:** Not started — stretch goal after core MVP is complete.
+**Version:** 0.2.0
+**Status:** Draft 2026-11-01. Supersedes the 0.1.0 stub.
 
-## Scope
+## 0. Scope
 
-`packages/mcp-server` — MCP tools exposing the compile pipeline to Kiro agents
-and other MCP clients.
+`packages/mcp-server` (`@vts/mcp-server`) is a local MCP server, started over stdio, that lets a
+Kiro agent (or any MCP client) check and compile Scene Specs and inspect SWF files without
+leaving the editor. It is a developer tool. It is never deployed, and it never calls AWS or an LLM.
 
-## Proposed Tools
+Out of scope: `render_frame` (needs a headless Ruffle; stretch), HTTP transport, authentication
+(stdio is a local process owned by the user), writing files.
 
-| Tool | Input | Output | Notes |
-|------|-------|--------|-------|
-| `validate_scene` | Scene Spec JSON | `{ valid: bool, diagnostics: Diagnostic[] }` | Validates schema; returns JSON Pointer paths |
-| `compile_scene` | Scene Spec JSON + options | `{ swfBase64: string, diagnostics, manifest, hash }` | Full pipeline; returns base64-encoded SWF |
-| `inspect_swf` | base64 SWF bytes | `{ tags: SwfTagSummary[], structure: SwfStructure }` | Uses swf-oracle; returns tag tree as JSON |
-| `diff_swf` | base64 SWF A, base64 SWF B | `{ added, removed, changed }` structural diff | For debugging spec changes |
-| `render_frame` *(stretch)* | base64 SWF + frame number | base64 PNG | Headless Ruffle/WASM render for vision-model loop |
+## 1. Tools
 
-## Design Notes
+- **REQ-MCP-001** The server SHALL expose exactly four tools: `validate_scene`, `compile_scene`,
+  `inspect_swf`, `diff_swf`.
+- **REQ-MCP-002** `validate_scene` SHALL take a Scene Spec as a JSON value or JSON text and return
+  `{ valid, diagnostics }`, where each diagnostic keeps its severity, code, JSON Pointer path and
+  message exactly as `validateSceneSpec` produces them (the message carries the repair hint).
+- **REQ-MCP-003** `compile_scene` SHALL take a Scene Spec and `format` (`fws` default, or `cws`) and
+  return `{ ok, hash, manifest, diagnostics, swfBase64 }`. On any error diagnostic, `ok` is false,
+  `swfBase64` and `hash` are absent, and the diagnostics explain why.
+- **REQ-MCP-004** `inspect_swf` SHALL take base64 SWF bytes and return the oracle's verdict:
+  `{ ok, errors, structure }` with a tag summary. Malformed input SHALL produce `ok: false` with
+  errors, never an exception.
+- **REQ-MCP-005** `diff_swf` SHALL take two base64 SWF files and return whether they are
+  byte-identical, plus the header differences and the tags that were added, removed or changed
+  (by position and type), each side's oracle verdict, and both hashes.
+- **REQ-MCP-006** All four tools SHALL be read-only and side-effect free; each SHALL declare
+  `readOnlyHint: true`.
 
-- The core is thin: each tool calls `@vts/scene` (which calls `@vts/swf-core`)
-  — no logic lives in the MCP server itself.
-- `compile_scene` and `validate_scene` must run identically to the Lambda handler
-  (same `compile()` function) — no divergence between MCP and Lambda paths.
-- `render_frame` requires a headless browser or WASM Ruffle with canvas output;
-  this is a stretch goal.
+## 2. Fidelity
 
-## Prerequisite
+- **REQ-MCP-010** `validate_scene` and `compile_scene` SHALL call the same `@vts/scene` functions
+  the Lambda and the Studio call. No validation or compile logic lives in this package.
+- **REQ-MCP-011** `compile_scene` SHALL return, for the same spec and format, bytes whose SHA-256
+  equals the hash `@vts/scene` `compile()` returns directly (and the golden hash for the demos).
+- **REQ-MCP-012** Every successful `compile_scene` result SHALL be passed through the oracle
+  before it is returned, and an oracle failure SHALL be reported as an error diagnostic rather than
+  returning the file.
 
-scene-pipeline spec must be complete. MCP server is the last package built.
+## 3. Robustness and limits
 
----
+- **REQ-MCP-020** Bad input (invalid JSON text, wrong types, bad base64, empty input) SHALL produce
+  a tool result with `isError: true` and a plain-language message. The server SHALL NOT crash or
+  write to stdout anything other than protocol messages.
+- **REQ-MCP-021** Inputs SHALL be bounded: Scene Spec text at most 256 KiB, each SWF at most
+  8 MiB decoded. Over the limit is a REQ-MCP-020 error.
+- **REQ-MCP-022** Output SHALL be bounded: if a compiled file's base64 would exceed 8 MiB the
+  result SHALL omit `swfBase64` and say so (the hash and manifest are still returned).
+- **REQ-MCP-023** Logs SHALL go to stderr only.
 
-_Detailed requirements, design, and tasks to be written in Phase 5._
+## 4. Packaging
+
+- **REQ-MCP-030** The package SHALL run with `node packages/mcp-server/dist/bin.js`, and a
+  workspace `.kiro/settings/mcp.json` entry SHALL register it for Kiro.
+- **REQ-MCP-031** `@modelcontextprotocol/sdk` and `zod` SHALL be pinned to exact versions.
+- **REQ-MCP-032** `@vts/swf-oracle` is a runtime dependency of this package only because the tool
+  is a local developer aid. `tech.md` SHALL record that exception; it must stay out of the Lambda
+  and browser bundles.
+
+## 5. Properties
+
+- **PROP-MCP-001** For any spec in the demo set and any format, `compile_scene.hash` equals
+  `compile().hash` and the decoded `swfBase64` hashes to it.
+- **PROP-MCP-002** For any byte string (including random bytes), `inspect_swf` returns without
+  throwing, and `diff_swf(x, x)` reports identical.
+- **PROP-MCP-003** For any JSON-serializable value, `validate_scene` returns without throwing, and
+  `valid` is true exactly when there are no error diagnostics.

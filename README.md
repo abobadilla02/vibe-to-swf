@@ -149,3 +149,19 @@ account, so they are yours to run:
 
 `npm run preflight -w infra/cdk` and `npm run verify-bundle -w infra/cdk` (after a synth) are
 read-only. The budget is account-wide. Destroying the stack removes the bucket and logs.
+
+---
+
+## MCP server (for Kiro and other MCP clients)
+
+`packages/mcp-server` is a local stdio server with four read-only tools: `validate_scene`,
+`compile_scene`, `inspect_swf` and `diff_swf`. It calls the same `@vts/scene` functions as the
+Studio and the Lambda, and checks every compiled file with the independent oracle first.
+
+```bash
+npm run build
+node packages/mcp-server/dist/bin.js   # speaks MCP on stdin/stdout
+```
+
+Register it in Kiro with a `vibe-to-swf` entry in `.kiro/settings/mcp.json` whose command is
+`node` and whose args are `["packages/mcp-server/dist/bin.js"]`. It never calls AWS or a model.

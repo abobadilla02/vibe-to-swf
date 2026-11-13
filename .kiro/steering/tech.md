@@ -108,6 +108,10 @@ The oracle reads raw SWF bytes and verifies:
 - Key field values (ShapeID, SpriteID, Depth, FrameCount) match expectations
 
 `swf-oracle` is a devDependency only — never in a deployed runtime.
+**Exception (2026-11-01):** `packages/mcp-server` depends on it at runtime, because `inspect_swf`
+and the compile gate are the oracle. That package is a local stdio developer tool, never deployed;
+the oracle must stay out of the Lambda and browser bundles (`verify-bundle` and the Studio build
+would show it).
 
 ## Testing
 

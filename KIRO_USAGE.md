@@ -501,3 +501,19 @@ Never deployed. The `.wasm` content type is asserted in the template but unverif
 deploy. The Budget is account-wide, and its email subscription needs confirming. The stack's
 tsconfig turns off `exactOptionalPropertyTypes` because CDK's own typings are not clean under it;
 the other strict flags stay on. No live Bedrock call has succeeded.
+
+---
+## Phase 10: MCP server (2026-11-01)
+Replaced the stub spec with requirements, design and tasks (19 ids) before writing code, then built
+`packages/mcp-server`: `validate_scene`, `compile_scene`, `inspect_swf`, `diff_swf` over stdio, with
+all logic in plain functions and the MCP layer only adapting input and output. 30 tests: three
+properties (compile via the tool equals `compile()` for both formats; the inspect and diff tools
+never throw on arbitrary bytes; validate never throws on arbitrary JSON), an in-process client
+test, and a real stdio spawn that proves stdout carries only protocol frames.
+A property test caught a spec ambiguity: a string input is JSON text, so a bare non-JSON string is an
+input error rather than an invalid scene; the property and design now say so. The oracle became a
+runtime dependency of this package, recorded as an exception in `tech.md`.
+### Not verified
+Kiro itself has not started this server: `.kiro/settings/mcp.json` is write-protected for the agent,
+so the owner adds it, and whether the relative path resolves from the workspace root is untested.
+Only the SDK's own client was used. `render_frame` is not built.
