@@ -517,3 +517,14 @@ runtime dependency of this package, recorded as an exception in `tech.md`.
 Kiro itself has not started this server: `.kiro/settings/mcp.json` is write-protected for the agent,
 so the owner adds it, and whether the relative path resolves from the workspace root is untested.
 Only the SDK's own client was used. `render_frame` is not built.
+
+---
+## Phase 11: submission drafts (2026-11-01)
+Drafted `docs/SUBMISSION.md` and `docs/DEMO_SCRIPT.md` from this log and the repo rather than from
+memory, and checked each claim against it; two were tightened (which check found the bit-width bug,
+and the badge label). The README and `tech.md` still named Claude 3.5 Sonnet, API Gateway and
+TypeScript 5, all out of date, so they were corrected. The script has a live branch and an offline
+branch so the video never presents a hand-written spec as model output.
+### Not verified
+Nothing here has been recorded or submitted. Live generation has not succeeded, so the live branch
+is untested, and every `TODO` in the write-up is for the owner.

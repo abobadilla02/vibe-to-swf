@@ -16,7 +16,7 @@ Ruffle revived Flash *playback*. We revive Flash *authoring*, with AI.
 **B.** "Three concentric rings that rotate and pulse in different colors."
 
 **C.** A deliberately invalid prompt or spec yields clear, machine-readable,
-repairable diagnostics (JSON Pointer paths, suggested fixes).
+repairable diagnostics (JSON Pointer paths and repair messages).
 
 ---
 
@@ -25,7 +25,7 @@ repairable diagnostics (JSON Pointer paths, suggested fixes).
 ```
 Prompt
   │
-  ▼ [LLM — Claude 3.5 Sonnet via AWS Bedrock]
+  ▼ [LLM — Claude Sonnet 5.5 via AWS Bedrock, plain JSON + our own validation and repair loop]
 Scene Spec (validated JSON, schema-enforced)
   │
   ▼ [deterministic expander]
@@ -45,11 +45,11 @@ All geometry is deterministic, seeded-RNG-driven, and byte-reproducible.
 
 ## Stack
 
-- **TypeScript 5.x** (strict, `exactOptionalPropertyTypes`, `noUncheckedIndexedAccess`)
+- **TypeScript 7** (strict, `exactOptionalPropertyTypes`, `noUncheckedIndexedAccess`)
 - **Node.js 26 LTS** for all server-side code and Lambda
 - **React 19 + Vite 8** for the Studio web app
-- **AWS Bedrock** (Claude 3.5 Sonnet) for LLM calls
-- **AWS CDK v2** for infrastructure
+- **AWS Bedrock** (Claude Sonnet 5.5 through an inference profile) for LLM calls
+- **AWS CDK v2** for infrastructure (Lambda Function URL, S3 + CloudFront)
 - **Ruffle** for SWF preview (loads raw bytes directly — no URL required)
 - **Vitest 5 + fast-check 4** for property-based testing
 
@@ -65,7 +65,7 @@ All geometry is deterministic, seeded-RNG-driven, and byte-reproducible.
 | `packages/mcp-server` | MCP tools: validate_scene, compile_scene, inspect_swf, diff_swf |
 | `apps/studio` | React 19 SPA: prompt → preview → export |
 | `services/generate` | AWS Lambda: prompt → Bedrock → Scene Spec JSON |
-| `infra/cdk` | CDK v2 stack: Lambda + API Gateway + S3 |
+| `infra/cdk` | CDK v2 stack: Lambda Function URL + S3 + CloudFront + budget alerts |
 
 ---
 

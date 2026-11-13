@@ -2,7 +2,7 @@
 
 ## Language & Runtime
 
-- **TypeScript 5.x** everywhere (strict mode, `"exactOptionalPropertyTypes": true`,
+- **TypeScript 7.x** everywhere (strict mode, `"exactOptionalPropertyTypes": true`,
   `"noUncheckedIndexedAccess": true`).
 - **Node.js 26 LTS** ("Lithium", v26.x) for all server-side packages and Lambda.
 - **React 19** + **Vite 8** for the Studio web app (SPA, no SSR).
