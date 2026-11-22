@@ -227,3 +227,50 @@ decision, not the agent's.
 unlocked in time, one new file implementing `complete(system, turns)` swaps the
 provider with no change to the prompt, repair loop, handler or Studio. The Studio's
 bundled examples and the hand-edit/diagnostics path work with no model at all.
+
+## 6. Bring your own model (REQ-STU-016..022, REQ-PRM-010)
+
+### 6.1 Shared prompting module
+
+`services/generate/src/prompt.ts` and `extract.ts` are pure: they read `@vts/scene` constants and
+return strings. They move to `packages/scene/src/prompting/{prompt,extract}.ts`, exported from the
+package index, with no Node built-ins. `services/generate` keeps thin re-exports at its old paths so
+its imports and tests do not change. Regression check: the existing generate prompt and extract
+tests pass unmodified, and a snapshot of `buildSystemPrompt()` taken before the move equals the one
+after (hash recorded in the task).
+
+`@vts/scene` is `sideEffects: false`, and the Studio imports it already, so the prompt text (about
+8 KB) joins the main bundle only through the named import. Size is checked after the change.
+
+### 6.2 Kit and fix request
+
+```
+buildPromptKit(request: string): string
+  = buildSystemPrompt()
+  + "\n\n" + buildUserTurn(request)         // escapes < and >, wraps in <request>
+  + "\n\nReply with the JSON object only."
+buildFixRequest(diagnostics) = buildRepairTurn(diagnostics)   // same cap of 20
+```
+
+An empty request becomes the visible placeholder `Describe your animation here`, so the user cannot
+send the kit unchanged by accident without it being obvious. `buildPromptKit` lives next to the other
+builders so a test can assert on it without React.
+
+### 6.3 Studio changes
+
+- `PromptInput`: new secondary button "Copy prompt kit"; when `generateUrl` is empty the Generate
+  button is disabled with an explanation line and the kit button gets the primary style (REQ-STU-020).
+- `SpecEditor` / `App`: before compiling, if `JSON.parse` fails, run `extractJsonObject`. On success
+  replace the text with `JSON.stringify(value, null, 2)`, set a notice ("Extracted the JSON object
+  from the pasted text"), then compile that text. On failure show the existing syntax error.
+- `DiagnosticsList`: "Copy fix request" when there is at least one error diagnostic from an
+  edited or pasted spec.
+- `lib/clipboard.ts`: `copyText(text)` tries `navigator.clipboard.writeText`; on rejection or absence
+  returns `{ ok: false }`, and the caller shows a read-only, auto-selected `<textarea>` with the text.
+- Status messages go through the existing `aria-live` region.
+
+### 6.4 Not decided here
+
+Whether `infra` should support a static-only deploy (Open question Q1 in the requirements). Until it
+does, a deployed site on an account without model access shows a Generate button that returns the
+documented 502 message.

@@ -1,6 +1,6 @@
 # studio-app — Requirements
 
-**Version:** 0.2.0
+**Version:** 0.3.0 (adds section 7, "Bring your own model", 2026-11-01)
 **Status:** Draft for review
 **Scope:** `apps/studio` (React 19 + Vite 8 SPA) and `services/generate`
 (AWS Lambda that turns a prompt into a validated Scene Spec via Bedrock).
@@ -13,6 +13,7 @@
 | LLM | Claude 3.5 Sonnet v2 (`anthropic.claude-3-5-sonnet-20241022-v2:0`) | Claude Sonnet 5.5 via inference profile `global.anthropic.claude-sonnet-5-5`, configurable | 3.5 Sonnet v2 is retired or retiring on Bedrock before the Dec 4 deadline. Sonnet 5.5 is active, EOL no earlier than 2027-09-28. |
 | Structured output | "forced JSON" | Plain JSON text, our own validation, repair loop | Sonnet 5.5 on Bedrock allows tool choice `auto`/`none` only; structured-output support is unconfirmed. Our validator is the source of truth either way. |
 | Transport | API Gateway | Lambda Function URL | API Gateway's default 29s integration timeout is too tight with adaptive thinking plus repair attempts. |
+| Source of Scene Specs | Bedrock through our Lambda only | Also any external assistant, by copy and paste (section 7) | The owner's AWS account has zero Bedrock quotas and a rejected increase request; the product must not depend on one provider account. |
 | Lambda runtime | Node 26 | `nodejs24.x` until `nodejs26.x` reaches GA | `nodejs26.x` is a public preview with no SLA. Same identifier at GA, so no code change. |
 
 ## 1. Studio user experience
@@ -24,7 +25,8 @@
   that load the bundled Demo A and Demo B Scene Specs and compile them with no
   network access, so the demo still works when the backend is unavailable.
 - **REQ-STU-003** The Studio SHALL show the current Scene Spec as editable JSON
-  and a Compile button that compiles exactly the text shown. A JSON syntax
+  and a Compile button that compiles exactly the text shown (after the
+  extraction step of REQ-STU-018, which replaces the text first). A JSON syntax
   error SHALL be reported with line and column and SHALL NOT call the compiler.
 - **REQ-STU-004** The Studio SHALL list diagnostics with severity, code,
   message and JSON Pointer path. Activating a diagnostic SHALL move the editor
@@ -181,3 +183,62 @@
 - **PROP-STU-001** For every JSON document and every JSON Pointer that exists in
   it, `locate(text, pointer)` returns an offset where parsing the substring
   yields the value at that pointer.
+
+## 7. Bring your own model
+
+A user without access to our generate service can still go from a sentence to a SWF: the Studio
+gives them a prompt to paste into any AI assistant, then accepts the assistant's reply. Nothing in
+this section needs a backend, a model key or network access.
+
+- **REQ-STU-016** The Studio SHALL provide a "Copy prompt kit" action. It copies, as plain text,
+  the kit of REQ-STU-017 with the user's request filled in from the prompt field. WHEN the field is
+  empty the request SHALL be a visible placeholder the user is told to replace. The action SHALL work
+  with no network and no configuration, and SHALL NOT be disabled while a generation is in flight.
+- **REQ-STU-017** The kit SHALL be the system prompt of REQ-PRM-001..004 followed by the request in
+  `<request>` tags, produced by the same builder the generate service uses (REQ-PRM-010), so it
+  includes the current vocabulary, limits and both worked examples. It SHALL end with a one-line
+  instruction to reply with the JSON object only.
+- **REQ-STU-018** WHEN the user presses Compile and the editor text is not valid JSON but contains
+  a top-level JSON object (for example inside a markdown code fence or after a sentence of
+  prose; when several follow one another, the first is used), the Studio SHALL replace the editor text with that object, pretty-printed, tell the user it
+  did so, and then compile it. WHEN no object can be extracted, REQ-STU-003 applies unchanged.
+- **REQ-STU-019** WHEN the compiled editor text has error diagnostics, the Studio SHALL offer "Copy
+  fix request", which copies the repair message of REQ-PRM-005 (the same builder and the same cap of
+  20 diagnostics) so the user can paste it back into the same assistant conversation.
+- **REQ-STU-020** WHEN no `generateUrl` is configured, the Generate button SHALL be disabled with a
+  visible reason, and "Copy prompt kit" SHALL be presented as the primary action. The examples and
+  the editor SHALL work as before.
+- **REQ-STU-021** Copying SHALL use the clipboard only. WHEN the clipboard is unavailable or denied,
+  the Studio SHALL show the text in a selected, readable text area instead. This section adds no
+  network request, so REQ-STU-013 holds unchanged.
+- **REQ-STU-022** User-facing copy SHALL call the output a "SWF animation" (never "video") and SHALL
+  NOT name a specific AI provider or promise that any particular free plan works.
+- **REQ-PRM-010** The system, user and repair prompt builders and the JSON extractor SHALL live in
+  `@vts/scene` (a `prompting` module), use no Node built-ins, and be imported by both
+  `services/generate` and the Studio. Moving them SHALL NOT change any generated prompt or
+  extraction result: the existing prompt and extractor tests are the regression check.
+
+### Out of scope here
+
+- A user-supplied provider key stored in the browser (needs its own security decision: storage, CORS,
+  no CSP).
+- Any hosted key for the public site.
+- Deploying the site without the generate Lambda (infra decision, see Open questions).
+
+### Open questions
+
+- **Q1.** Should `infra` support a deploy without the Lambda, secret and budget (static site only),
+  with `config.json` omitting `generateUrl`? Without it a deployed site still shows a Generate button
+  that fails with a 502 on an account like the owner's. Proposed: a context flag `generate=off`.
+
+### Properties
+
+- **PROP-STU-002** For every spec value S and every wrapping of its JSON text (none, a markdown
+  fence with or without a language tag, a sentence before, a sentence after, both), extracting from
+  the wrapped text yields a value equal to S.
+- **PROP-STU-003** For every request text, including text containing `<`, `>` and `</request>`, the
+  kit contains exactly one opening and one closing request tag, and the escaped text appears between them.
+- **PROP-STU-004** For every list of diagnostics, the fix request contains each of the first 20 paths
+  and never more than 20 entries.
+- **PROP-STU-005** The kit contains every generator, shape type, animation property and easing in
+  `SCENE_VOCABULARY` and both example specs; each example spec in the kit validates and compiles.

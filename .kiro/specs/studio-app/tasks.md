@@ -70,3 +70,16 @@ Each task ends in something demoable and is verified by tests plus `tsc -b`.
 ## Task 11: Handoff to infra
 
 - Function URL, reserved concurrency, budget alarm, secret injection, `nodejs24.x`.
+
+## Task 12: Move prompting into `@vts/scene`  (REQ-PRM-010)  [DONE: hash of all prompt outputs identical before and after]
+- Snapshot hash of `buildSystemPrompt()`, `buildUserTurn`, `buildRepairTurn` before the move.
+- Move `prompt.ts` and `extract.ts`; re-export from the old paths; generate tests pass unmodified;
+  hash unchanged. Browser-safety: nothing imports `node:*`.
+## Task 13: Kit, fix request and extraction  (REQ-STU-016..019, PROP-STU-002..005)  [DONE: both a wrong-escape and a wrong-cap mutation were caught]
+- `buildPromptKit`, `buildFixRequest`; property tests for PROP-STU-002..005.
+## Task 14: Studio UI  (REQ-STU-016..022)  [DONE: 22 new e2e checks, 78 total]
+- Buttons, paste extraction with notice, clipboard fallback, disabled Generate with reason, copy text.
+- e2e: no `generateUrl` configured; copy kit (clipboard permission granted, then denied); paste a fenced
+  reply; paste a broken reply, copy the fix request; check the stage colour and download still work.
+## Task 15: Docs  [DONE]
+- README "Use without a model key", SUBMISSION and DEMO_SCRIPT branch O updated, KIRO_USAGE Phase 12.

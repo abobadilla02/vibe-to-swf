@@ -6,6 +6,9 @@ input. Record at 1080p, browser zoom 110%, Studio at the live CloudFront URL.
 **Before recording:** run `npm run doctor -w services/generate` and one `smoke`. Pick the branch:
 
 - **Branch L (live):** generation works. Use the prompts below.
+- **Branch K (kit):** generation is not live, but you have an assistant. Press "Copy prompt kit",
+  paste the reply into the editor, compile. Say plainly that an outside assistant wrote the spec
+  and show the kit and the fix request. This is real prompt-to-SWF and needs no hosted model.
 - **Branch O (offline):** it does not. Do not fake it. Use the two example buttons and the editor,
   and say plainly in the voice-over that the model step is shown in the attempts timeline from the
   recorded run, not live. Never show a hand-written spec as if a model produced it.

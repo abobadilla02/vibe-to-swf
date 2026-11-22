@@ -32,6 +32,14 @@ as JSON Pointer diagnostics for at most three repair attempts. The system prompt
 the validator's own vocabulary, so prompt and schema cannot drift apart. The Studio shows the
 attempts timeline.
 
+## Using it without a model key
+
+The hosted prompt box needs a model account. The Studio also works with no key: "Copy prompt kit"
+builds the same instructions the server uses, any AI assistant writes the Scene Spec, and pasting
+it back compiles it in the browser. Prose and code fences around the JSON are stripped, and
+"Copy fix request" sends the JSON Pointer diagnostics back to the assistant. This keeps the
+product usable on any account, and it keeps the rule that the model only writes a validated spec.
+
 ## How Kiro was used
 
 (Details with concrete examples are in [KIRO_USAGE.md](../KIRO_USAGE.md).)

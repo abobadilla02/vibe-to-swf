@@ -1,13 +1,16 @@
+import { buildFixRequest, buildPromptKit, extractJsonObject } from '@vts/scene';
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import type { RuntimeConfig } from './config';
 import { Attempts } from './components/Attempts';
 import { BuildInfo } from './components/BuildInfo';
+import { CopyFallback } from './components/CopyFallback';
 import { DiagnosticsList } from './components/DiagnosticsList';
 import { Examples } from './components/Examples';
 import { ExportPanel } from './components/ExportPanel';
 import { PromptInput } from './components/PromptInput';
 import { RufflePreview } from './components/RufflePreview';
 import { SpecEditor, type SpecEditorHandle } from './components/SpecEditor';
+import { copyText } from './lib/clipboard';
 import { CompileClient, type WorkerLike } from './lib/compile-client';
 import { requestScene } from './lib/generate-client';
 import { lineColumn, locate, parseJson } from './lib/locate';
@@ -23,6 +26,9 @@ const pretty = (value: unknown): string => JSON.stringify(value, null, 2);
 export function App({ config }: { config: RuntimeConfig }) {
   const [state, dispatch] = useReducer(reducer, initialState);
   const [paused, setPaused] = useState(prefersReducedMotion);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [flash, setFlash] = useState<string | null>(null);
+  const [fallback, setFallback] = useState<{ title: string; text: string } | null>(null);
 
   const editor = useRef<SpecEditorHandle>(null);
   const compiler = useRef<CompileClient | null>(null);
@@ -46,11 +52,25 @@ export function App({ config }: { config: RuntimeConfig }) {
   );
 
   const runCompile = useCallback(
-    async (specText: string, format: Format): Promise<void> => {
+    async (inputText: string, format: Format): Promise<void> => {
+      let specText = inputText;
       dispatch({ type: 'compileStart' });
 
-      // Syntax errors never reach the compiler (REQ-STU-003).
-      const parsed = parseJson(specText);
+      // Syntax errors never reach the compiler (REQ-STU-003). A reply pasted from an assistant
+      // often has prose or a code fence around the object: take the object out first (REQ-STU-018).
+      let parsed = parseJson(specText);
+      if (!parsed.ok) {
+        const extracted = extractJsonObject(specText);
+        if (extracted.ok) {
+          const cleaned = pretty(extracted.value);
+          dispatch({ type: 'editSpec', text: cleaned });
+          setNotice('Extracted the JSON object from the pasted text.');
+          specText = cleaned;
+          parsed = parseJson(specText);
+        }
+      } else {
+        setNotice(null);
+      }
       if (!parsed.ok) {
         const { line, column } = lineColumn(specText, parsed.offset);
         dispatch({
@@ -116,6 +136,24 @@ export function App({ config }: { config: RuntimeConfig }) {
     }
   };
 
+  const copyOrShow = async (title: string, text: string): Promise<void> => {
+    if (await copyText(text)) {
+      setFallback(null);
+      setFlash(`${title}: copied to the clipboard.`);
+    } else {
+      setFlash(null);
+      setFallback({ title, text });
+    }
+  };
+
+  const onCopyKit = (): void => {
+    void copyOrShow('Prompt kit', buildPromptKit(state.prompt));
+  };
+
+  const onCopyFix = (): void => {
+    void copyOrShow('Fix request', buildFixRequest(state.diagnostics.filter((d) => d.severity === 'error')));
+  };
+
   const onFormat = (format: Format): void => {
     dispatch({ type: 'setFormat', format });
     // Recompile what is previewed, so preview and export never differ (REQ-STU-007).
@@ -153,6 +191,10 @@ export function App({ config }: { config: RuntimeConfig }) {
       <div className={state.status === 'error' ? 'status status-error' : 'status'} role="status" aria-live="polite" aria-atomic="true">
         {statusMessage(state)}
       </div>
+      <div className="status" role="status" aria-live="polite" aria-atomic="true">
+        {flash}
+      </div>
+      {fallback !== null && <CopyFallback title={fallback.title} text={fallback.text} onClose={() => setFallback(null)} />}
 
       <main className="layout">
         <div className="column">
@@ -161,6 +203,7 @@ export function App({ config }: { config: RuntimeConfig }) {
             onChange={(prompt) => dispatch({ type: 'setPrompt', prompt })}
             onGenerate={() => void onGenerate()}
             onCancel={() => generation.current?.abort()}
+            onCopyKit={onCopyKit}
             generating={state.status === 'generating'}
             enabled={config.generateUrl !== ''}
           />
@@ -168,9 +211,13 @@ export function App({ config }: { config: RuntimeConfig }) {
           <SpecEditor
             handle={editor}
             value={state.specText}
-            onChange={(text) => dispatch({ type: 'editSpec', text })}
+            onChange={(text) => {
+              setNotice(null);
+              dispatch({ type: 'editSpec', text });
+            }}
             onCompile={() => void runCompile(state.specText, state.format)}
             busy={busy}
+            notice={notice}
           />
         </div>
 
@@ -196,7 +243,7 @@ export function App({ config }: { config: RuntimeConfig }) {
             {build !== null && <BuildInfo build={build} check={hashCheck(state)} serverHash={state.server?.hash ?? null} />}
           </section>
 
-          <DiagnosticsList diagnostics={state.diagnostics} onSelect={onSelectProblem} />
+          <DiagnosticsList diagnostics={state.diagnostics} onSelect={onSelectProblem} onCopyFix={onCopyFix} />
           <Attempts attempts={state.attempts} />
         </div>
       </main>

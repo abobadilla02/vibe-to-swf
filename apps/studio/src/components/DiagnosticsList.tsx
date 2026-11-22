@@ -3,11 +3,12 @@ import type { UiDiagnostic } from '../state';
 interface Props {
   diagnostics: UiDiagnostic[];
   onSelect(diagnostic: UiDiagnostic): void;
+  onCopyFix(): void;
 }
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
-export function DiagnosticsList({ diagnostics, onSelect }: Props) {
+export function DiagnosticsList({ diagnostics, onSelect, onCopyFix }: Props) {
   if (diagnostics.length === 0) return null;
 
   const errors = diagnostics.filter((d) => d.severity === 'error').length;
@@ -22,6 +23,14 @@ export function DiagnosticsList({ diagnostics, onSelect }: Props) {
         </span>
       </h2>
       <p className="hint">Select a problem to jump to it in the Scene Spec.</p>
+      {errors > 0 && (
+        <div className="row">
+          <button type="button" className="secondary" onClick={onCopyFix}>
+            Copy fix request
+          </button>
+          <span className="hint">Paste it back to the assistant that wrote the spec.</span>
+        </div>
+      )}
       <ul className="problems">
         {diagnostics.map((d, i) => (
           <li key={`${d.code}:${d.path}:${i}`}>

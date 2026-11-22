@@ -139,3 +139,12 @@ export { SCENE_LIMITS, SCENE_VOCABULARY } from './schema/vocabulary.js';
 export { EXAMPLES, DEMO_A, DEMO_B } from './examples.js';
 export type { Diagnostic } from '@vts/swf-core';
 export type { GeneratorType, EasingName, AnimateProperty, AnimateInput, GeneratorParams } from './schema/types.js';
+
+export {
+  MAX_REPAIR_DIAGNOSTICS,
+  buildSystemPrompt,
+  buildUserTurn,
+  buildRepairTurn,
+} from './prompting/prompt.js';
+export { extractJsonObject, type Extracted } from './prompting/extract.js';
+export { KIT_PLACEHOLDER, buildFixRequest, buildPromptKit } from './prompting/kit.js';

@@ -11,10 +11,12 @@ interface Props {
   onChange(value: string): void;
   onCompile(): void;
   busy: boolean;
+  /** Said once after the Studio extracted the JSON object from pasted text (REQ-STU-018). */
+  notice: string | null;
   handle: Ref<SpecEditorHandle>;
 }
 
-export function SpecEditor({ value, onChange, onCompile, busy, handle }: Props) {
+export function SpecEditor({ value, onChange, onCompile, busy, notice, handle }: Props) {
   const ref = useRef<HTMLTextAreaElement>(null);
 
   useImperativeHandle(
@@ -64,6 +66,9 @@ export function SpecEditor({ value, onChange, onCompile, busy, handle }: Props) 
         </button>
         <span className="hint">Cmd or Ctrl + Enter</span>
       </div>
+      <p className="hint" role="status" aria-live="polite">
+        {notice}
+      </p>
     </section>
   );
 }

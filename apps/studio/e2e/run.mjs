@@ -335,7 +335,7 @@ try {
   await waitStatus(page, /frameCount|must be/i);
   check('status shows the error', (await page.$eval('.status', (e) => e.classList.contains('status-error'))));
   check('the last good preview is kept and labelled', (await page.evaluate(() => document.body.textContent)).includes('Showing the last successful build.'));
-  const problemText = await page.$eval('#problems-heading + p + ul', (e) => e.textContent);
+  const problemText = await page.$eval('ul.problems', (e) => e.textContent);
   check('problem lists the JSON Pointer /frameCount', problemText.includes('/frameCount'), problemText);
   await (await page.waitForSelector('button.problem')).click();
   const sel = await selection(page);
@@ -458,7 +458,7 @@ try {
   check('with no config.json the app still loads', (await noCfg.title()) === 'Vibe-to-SWF Studio');
   check('and Generate is disabled with an explanation', await noCfg.evaluate(() => {
     const generate = [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Generate');
-    return generate?.disabled === true && document.body.textContent.includes('not set up in this build');
+    return generate?.disabled === true && document.body.textContent.includes('not available on this site');
   }));
   await (await (async () => { const h = await noCfg.waitForFunction(() => [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Neon digital rain' && !b.disabled)); return h.asElement(); })()).click();
   await noCfg.waitForFunction(() => /^Ready: Neon digital rain/.test(document.querySelector('[role=status]')?.textContent ?? ''), { timeout: 30000 });
@@ -480,6 +480,100 @@ try {
   await htmlCfg.waitForSelector('#prompt');
   check('an HTML reply in place of config.json is ignored, not crashed on', (await htmlCfg.title()) === 'Vibe-to-SWF Studio');
   await htmlCfg.close();
+
+  // ── 9c. Bring your own model: no backend, any assistant (REQ-STU-016..022) ──
+  console.log('\nBring your own model');
+  const origin = new URL(siteUrl).origin;
+  await browser.defaultBrowserContext().overridePermissions(origin, ['clipboard-read', 'clipboard-write', 'clipboard-sanitized-write']);
+  const openNoConfig = async () => {
+    const p = await browser.newPage();
+    await p.setRequestInterception(true);
+    p.on('request', (req) => (req.url().endsWith('/config.json') ? req.respond({ status: 404, body: 'not found' }) : req.continue()));
+    await p.goto(siteUrl, { waitUntil: 'networkidle0' });
+    await p.waitForSelector('#prompt');
+    await p.bringToFront(); // the Clipboard API refuses an unfocused document
+    return p;
+  };
+  const clipboard = (p) => p.evaluate(() => navigator.clipboard.readText());
+  const classOf = (p, name) =>
+    p.evaluate((n) => [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === n)?.className, name);
+
+  const byo = await openNoConfig();
+  check('without a backend, "Copy prompt kit" is the primary action', (await classOf(byo, 'Copy prompt kit')) === 'primary');
+  check('and Generate is not', (await classOf(byo, 'Generate')) === 'secondary');
+
+  // The kit: system prompt + the user's request in tags + the closing line.
+  await byo.type('#prompt', 'rain <script> & </request> glow');
+  await click(byo, 'Copy prompt kit');
+  await byo.waitForFunction(() => document.body.textContent.includes('Prompt kit: copied to the clipboard.'), { timeout: 5000 });
+  const kit = await clipboard(byo);
+  check('the kit starts with the system prompt', kit.startsWith('You turn a short description of an animation into a Scene Spec'));
+  check('it carries both worked examples', kit.includes(JSON.stringify(DEMO_A)) && kit.includes(JSON.stringify(DEMO_B)));
+  check(
+    'the request is escaped and cannot close its tag',
+    kit.includes('<request>\nrain &lt;script&gt; & &lt;/request&gt; glow\n</request>'),
+  );
+  check('it ends with the one-line reply instruction', kit.endsWith('Reply with the JSON object only.'));
+  check('copying the kit is announced in a live region', (await byo.$$eval('[role=status]', (els) => els.map((e) => e.textContent))).some((t) => t.includes('Prompt kit: copied')));
+
+  // Paste a typical chat reply: a sentence, a code fence, a sentence.
+  const reply = `Sure! Here is your animation:\n\`\`\`json\n${JSON.stringify(DEMO_B)}\n\`\`\`\nLet me know if you want changes.`;
+  await setTextarea(byo, 'textarea.editor', reply);
+  await click(byo, 'Compile spec');
+  await waitStatus(byo, /^Ready:/);
+  check('a fenced reply compiles', /^Ready: /.test(await status(byo)), await status(byo));
+  check('the editor now holds just the pretty-printed object', (await editorText(byo)) === JSON.stringify(DEMO_B, null, 2));
+  check('the user is told the object was extracted', (await byo.evaluate(() => document.body.textContent)).includes('Extracted the JSON object from the pasted text.'));
+  check('the bytes equal compiling the spec directly', (await byo.$eval('.build-info code', (e) => e.getAttribute('title'))) === compile(DEMO_B, { format: 'cws' }).hash);
+  await sleep(1200);
+  check('the pasted file shows its own stage colour', near(await stageColor(byo, await previewShot(byo)), [16, 16, 24]));
+  await byo.screenshot({ path: join(out, 'byo-pasted.png') });
+
+  // Editing clears the extraction notice.
+  await setTextarea(byo, 'textarea.editor', (await editorText(byo)).replace('"seed": 7', '"seed": 9'));
+  check('editing clears the notice', !(await byo.evaluate(() => document.body.textContent)).includes('Extracted the JSON object'));
+
+  // A reply with a mistake: the fix request carries the diagnostics back.
+  const wrong = { ...DEMO_B, frameCount: 0 };
+  await setTextarea(byo, 'textarea.editor', `Done.\n\`\`\`\n${JSON.stringify(wrong)}\n\`\`\``);
+  await click(byo, 'Compile spec');
+  await waitStatus(byo, /frameCount|must be/i);
+  await click(byo, 'Copy fix request');
+  await byo.waitForFunction(() => document.body.textContent.includes('Fix request: copied to the clipboard.'), { timeout: 5000 });
+  const fix = await clipboard(byo);
+  check('the fix request says the reply was rejected', fix.startsWith('Your previous reply was rejected.'));
+  check('and lists the JSON Pointer of the problem', fix.includes('"path":"/frameCount"'), fix);
+  check('and asks for the complete corrected object', fix.includes('reply with the complete corrected JSON object only'));
+
+  // Text with no object at all is a plain syntax error, not an extraction.
+  await setTextarea(byo, 'textarea.editor', 'I could not do that, sorry.');
+  await click(byo, 'Compile spec');
+  await byo.waitForFunction(() => document.body.textContent.includes('JSON_SYNTAX'), { timeout: 10000 });
+  check('text with no JSON object reports a syntax error', (await byo.$eval('button.problem', (e) => e.textContent)).includes('JSON_SYNTAX'));
+  check('and says nothing was extracted', !(await byo.evaluate(() => document.body.textContent)).includes('Extracted the JSON object'));
+
+  // Clipboard refused: the text is shown, selected, instead.
+  await byo.evaluate(() => {
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: () => Promise.reject(new Error('denied')) }, configurable: true });
+  });
+  await click(byo, 'Copy prompt kit');
+  await byo.waitForSelector('#fallback-heading', { timeout: 5000 });
+  const shown = await byo.evaluate(() => {
+    const ta = document.querySelector('#fallback-heading ~ textarea');
+    return { value: ta.value, selected: ta.selectionEnd - ta.selectionStart, focused: document.activeElement === ta };
+  });
+  check('a refused clipboard shows the kit instead', shown.value.startsWith('You turn a short description') && shown.value.endsWith('Reply with the JSON object only.'));
+  check('the text is selected and focused for a manual copy', shown.selected === shown.value.length && shown.focused);
+  await click(byo, 'Close');
+  check('the fallback can be closed', (await byo.$('#fallback-heading')) === null);
+  await byo.close();
+
+  // With a backend configured, Generate stays the primary action.
+  const withBackend = await browser.newPage();
+  await withBackend.goto(siteUrl, { waitUntil: 'networkidle0' });
+  await withBackend.waitForSelector('#prompt');
+  check('with a backend, Generate is primary and the kit is secondary', (await classOf(withBackend, 'Generate')) === 'primary' && (await classOf(withBackend, 'Copy prompt kit')) === 'secondary');
+  await withBackend.close();
 
   // ── 10. Reduced motion starts paused ───────────────────────────────────────
   console.log('\nReduced motion');

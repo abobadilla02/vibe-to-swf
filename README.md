@@ -119,6 +119,21 @@ deters casual abuse. The real limits live on the server: a 500-character prompt 
 output tokens, a small repair-attempt budget, and a budget plus invocation alarm (see the
 infra spec). Reserved concurrency is optional and off by default.
 
+### Use it without a model key
+
+Prompt generation needs a model (see the infra spec). Without one, any AI assistant can do that
+step by copy and paste, and everything after it still runs in your browser:
+
+1. Type your request in the prompt box and press **Copy prompt kit**. The kit is the same
+   instruction text the server would send, built from the validator's own vocabulary, with two
+   worked examples.
+2. Paste it into an AI assistant and copy its reply.
+3. Paste the reply into the **Scene Spec** box and press **Compile spec**. Prose or a code fence
+   around the JSON is removed for you.
+4. If there are problems, press **Copy fix request**, paste it back to the same assistant, and
+   repeat. Nothing is sent from the page; copying uses your clipboard only.
+5. Preview it, then download the SWF animation.
+
 ### Checks
 
 ```bash

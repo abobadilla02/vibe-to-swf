@@ -528,3 +528,22 @@ branch so the video never presents a hand-written spec as model output.
 ### Not verified
 Nothing here has been recorded or submitted. Live generation has not succeeded, so the live branch
 is untested, and every `TODO` in the write-up is for the owner.
+
+---
+## Phase 12: bring your own model (2026-11-01)
+The owner's AWS account has no Bedrock quota and a rejected increase request, so a spec change
+(requirements section 7, design 6, tasks 12-15) made the product work without any hosted model:
+the Studio copies a prompt kit built from the same code the Lambda uses, accepts a pasted reply
+with prose or a code fence around the JSON, and copies a fix request with the diagnostics. The
+prompt builders moved into `@vts/scene`; a hash of every prompt and extractor output was the same
+before and after the move.
+Property tests found two real weaknesses in themselves: a mutation that broke request escaping was
+caught, but a mutation that raised the diagnostic cap was not, because the generator never made more
+than 20 items. The generator was fixed and the mutation then failed as it should. An e2e check also
+failed first for a real reason: headless Chrome denies clipboard writes unless the right permission
+is granted, and the app correctly fell back to showing the text.
+### Not verified
+No real assistant produced a reply for this feature: the e2e pastes replies shaped like chat output
+(a sentence, a fence, a sentence). Real assistants may format differently, and only the first JSON
+object in a reply is used. Clipboard permission prompts in non-Chromium browsers are untested.
+An open question remains for infra (static-only deploy, Q1 in the studio requirements).
