@@ -547,3 +547,17 @@ No real assistant produced a reply for this feature: the e2e pastes replies shap
 (a sentence, a fence, a sentence). Real assistants may format differently, and only the first JSON
 object in a reply is used. Clipboard permission prompts in non-Chromium browsers are untested.
 An open question remains for infra (static-only deploy, Q1 in the studio requirements).
+
+---
+## Phase 10 follow-up: Kiro ran the MCP server (2026-11-01)
+This corrects the "Not verified" note of Phase 10. After the owner created `.kiro/settings/mcp.json`
+(the agent cannot write there), Kiro started `packages/mcp-server/dist/bin.js` with the relative
+path from the workspace root, and the agent called the tools through it:
+- `validate_scene` on a spec with `frameCount: 0` returned `valid: false` with the JSON Pointer
+  `/frameCount` and the message `must be >= 1`.
+- `compile_scene` on a small circle animation returned `ok: true`, 287 bytes and SHA-256
+  `339646ab...d18b`; compiling the same spec directly in Node gave the identical hash.
+- `inspect_swf` on those bytes returned `ok: true`, FWS version 6, header FrameCount 1,
+  background `#101018`, and the tags SetBackgroundColor, DefineShape3, DefineSprite,
+  PlaceObject2, ShowFrame, End.
+Still untested through Kiro: `diff_swf` and CWS output (both covered by unit tests).

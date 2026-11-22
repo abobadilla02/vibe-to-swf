@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "vibe-to-swf": {
+      "command": "node",
+      "args": ["packages/mcp-server/dist/bin.js"],
+      "disabled": false,
+      "autoApprove": ["validate_scene", "compile_scene", "inspect_swf", "diff_swf"]
+    }
+  }
+}

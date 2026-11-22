@@ -2,7 +2,8 @@
 
 **Version:** 0.1.0
 **Status:** Tasks 1-3 done 2026-11-01 (30 tests). Task 4: tech.md note and README done; the
-`.kiro/settings/mcp.json` entry is the owner's (the agent cannot write there).
+`.kiro/settings/mcp.json` entry was created by the owner and verified from Kiro on 2026-11-01
+(validate, compile and inspect called through it; diff not yet).
 
 ## Task 1: Package and limits  (REQ-MCP-021, 030, 031)
 
