@@ -561,3 +561,32 @@ path from the workspace root, and the agent called the tools through it:
   background `#101018`, and the tags SetBackgroundColor, DefineShape3, DefineSprite,
   PlaceObject2, ShowFrame, End.
 Still untested through Kiro: `diff_swf` and CWS output (both covered by unit tests).
+
+---
+## Phase 13: first real-world failure, and a prompt fix (2026-11-01)
+The owner tried the copy-and-paste flow with a request far outside the format: "a one-minute
+Xiao Xiao-style fight". An outside assistant exceeded the `cycles` limit on two layers, and the
+Studio's fix request listed both JSON Pointers (`/layers/3/params/animate/0/cycles` and
+`/layers/7/...`), which is the repair path working as designed. The cause was in our prompt: it gave
+the limit but no way to get faster motion within it, and it said nothing about scripted sequences, so
+the assistant stretched `cycles` to fill the time. Added `REQ-PRM-011` and two prompt lines (stay
+within `cycles`, and a Scene Spec is one short looping scene), with a test that pins the wording.
+### Not verified
+Whether the new lines change what a real assistant does is untested: no assistant was run against the
+new prompt. A fight with characters, poses and a sequence of events remains outside what the format
+can express; the prompt now asks for a short looping approximation instead.
+
+---
+## Phase 14: scene-keyframes spec, written with an abandon condition (2026-11-22)
+A request for a stick-figure fight showed the Scene Spec cannot express sequences, lines or limbs
+that follow a body. Wrote `scene-keyframes` (32 ids, design, tasks) before any code, after reading
+the real pipeline: the SWF codec and oracle already handle line styles, and the flat instance model
+can bake parent transforms, so the change is a `line` shape, a `track` generator with keyframes and
+a parent-attachment pass, not a new architecture.
+The spec carries a dated gate (REQ-KEY-060): the work happens on a branch, and if `DEMO_C` does not
+render correctly in Ruffle by Nov 27 it is abandoned, which keeps the last week for the deploy and
+the video. A rig with named poses and fight choreography are explicitly left out.
+### Not verified
+Nothing is built. Ruffle's stroke rendering (caps, thin lines, scaling) is assumed in the design and
+is the first thing task 2 checks. Whether an outside assistant can write usable keyframe geometry
+is unknown until task 6.

@@ -4,6 +4,7 @@ import {
   DEMO_A,
   DEMO_B,
   KIT_PLACEHOLDER,
+  SCENE_LIMITS,
   SCENE_VOCABULARY,
   buildFixRequest,
   buildPromptKit,
@@ -108,6 +109,13 @@ describe('PROP-STU-005: the kit teaches the whole vocabulary', () => {
       expect(validateSceneSpec(demo).diagnostics).toEqual([]);
       expect(compile(demo, { format: 'fws' }).swfBytes).not.toBeNull();
     }
+  });
+
+  it('REQ-PRM-011: states the cycles limit and says it is one short looping scene', () => {
+    expect(kit).toContain(`Never set "cycles" above ${SCENE_LIMITS.maxCycles}`);
+    expect(kit).toContain('wider from/to range');
+    expect(kit).toContain('ONE short looping scene');
+    expect(kit).toContain('Never stretch "frameCount" or "cycles" to fill a requested duration');
   });
 
   it('is deterministic', () => {

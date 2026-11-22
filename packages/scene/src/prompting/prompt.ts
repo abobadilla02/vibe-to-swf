@@ -76,6 +76,8 @@ Rotation and scale pivot around the shape's origin, so use circle/ring (centered
 - Layers draw in order, the first at the back. Set the stage color with the top-level "background" ("#RRGGBB", six hex digits, no alpha). Without it the stage is white in every player. Choose one that suits the scene: a deep dark color such as "#101018" for neon, glow and night scenes, a light one for soft or pastel scenes. Never use a full-canvas rectangle as a background.
 - Vary colors, sizes and speeds across layers for depth; prefer bold saturated palettes unless asked otherwise. Give different rings or layers different rotation speeds and pulse "cycles".
 - Keep it simple and legible: a few layers, each with a clear role.
+- Stay inside every limit above. Never set "cycles" above ${L.maxCycles}. For faster or bigger motion use a wider from/to range (for example rotate to 720 or 1080) instead of more cycles.
+- A Scene Spec is ONE short looping scene. It has no timeline of scripted events, no story beats and no character poses. For a request such as a story, a fight, a chase or a sequence of actions, make a short looping approximation of its mood with moving shapes, rhythm and color. Never stretch "frameCount" or "cycles" to fill a requested duration; a short loop is the correct answer.
 - Text, letters and glyphs cannot be drawn directly; approximate them with small rects (for example falling characters as short rect streaks).
 - Reply {"unsupported": "<one short sentence>"} ONLY when there is no reasonable visual approximation using the shapes above, for example audio, photographs, interactivity or 3D. Otherwise always produce the closest animation you can.
 
