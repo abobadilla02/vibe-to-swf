@@ -219,8 +219,8 @@ this section needs a backend, a model key or network access.
   extraction result: the existing prompt and extractor tests are the regression check.
 - **REQ-PRM-011** The system prompt SHALL tell the model (a) to stay within `cycles` 1 to
   `maxCycles` and to get faster or larger motion from a larger `from`/`to` range instead of more
-  cycles, and (b) that a Scene Spec is one short looping scene with no timeline of scripted events,
-  story beats or character poses, so a request for such content gets a short looping approximation of
+  cycles, and (b) that a Scene Spec is one short looping scene with no story beats or library of character
+  poses (keyframes in `track`, when available, script moves only inside the loop), so a request for such content gets a short looping approximation of
   its mood, and `frameCount` and `cycles` are never stretched to fill a requested duration. Found
   2026-11-01: for a request for a one-minute fight scene, an assistant exceeded the `cycles` limit on
   two layers while stretching motion to fill the time.

@@ -5,6 +5,7 @@ import {
   DEMO_B,
   KIT_PLACEHOLDER,
   SCENE_LIMITS,
+  COMPILABLE_GENERATORS,
   SCENE_VOCABULARY,
   buildFixRequest,
   buildPromptKit,
@@ -97,7 +98,7 @@ describe('PROP-STU-005: the kit teaches the whole vocabulary', () => {
   const kit = buildPromptKit('rain');
 
   it('names every generator, shape, property and easing', () => {
-    for (const g of SCENE_VOCABULARY.generators) expect(kit).toContain(`"${g}"`);
+    for (const g of COMPILABLE_GENERATORS) expect(kit).toContain(`"${g}"`);
     for (const s of SCENE_VOCABULARY.shapes) expect(kit).toContain(`"type": "${s}"`);
     for (const p of SCENE_VOCABULARY.animateProperties) expect(kit).toContain(`"${p}"`);
     for (const e of SCENE_VOCABULARY.easings) expect(kit).toContain(`"${e}"`);
@@ -116,6 +117,21 @@ describe('PROP-STU-005: the kit teaches the whole vocabulary', () => {
     expect(kit).toContain('wider from/to range');
     expect(kit).toContain('ONE short looping scene');
     expect(kit).toContain('Never stretch "frameCount" or "cycles" to fill a requested duration');
+  });
+
+  it('never teaches a generator that compile() refuses', () => {
+    for (const g of SCENE_VOCABULARY.generators) {
+      if (COMPILABLE_GENERATORS.includes(g)) continue;
+      expect(kit, g).not.toContain(`"${g}"`);
+    }
+    // While track is held back, neither are the words that only make sense with it.
+    if (!COMPILABLE_GENERATORS.includes('track')) {
+      for (const word of ['"parent"', '"attach"', 'keyframe']) expect(kit, word).not.toContain(word);
+    }
+  });
+
+  it('still teaches the line shape, which compiles', () => {
+    expect(kit).toContain('"type": "line"');
   });
 
   it('is deterministic', () => {

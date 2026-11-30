@@ -1,5 +1,6 @@
 import * as fc from 'fast-check';
-import { DEMO_A, DEMO_B, SCENE_LIMITS, SCENE_VOCABULARY, validateSceneSpec } from '@vts/scene';
+import { DEMO_A, DEMO_B, SCENE_LIMITS, COMPILABLE_GENERATORS,
+  SCENE_VOCABULARY, validateSceneSpec } from '@vts/scene';
 import { describe, expect, it } from 'vitest';
 import {
   buildRepairTurn,
@@ -17,7 +18,7 @@ describe('buildSystemPrompt', () => {
   });
 
   it('PROP-GEN-006: names every generator, shape, animation property and easing', () => {
-    for (const g of SCENE_VOCABULARY.generators) expect(prompt, g).toContain(`"${g}"`);
+    for (const g of COMPILABLE_GENERATORS) expect(prompt, g).toContain(`"${g}"`);
     for (const s of SCENE_VOCABULARY.shapes) expect(prompt, s).toContain(`"type": "${s}"`);
     for (const p of SCENE_VOCABULARY.animateProperties) expect(prompt, p).toContain(`"${p}"`);
     for (const e of SCENE_VOCABULARY.easings) expect(prompt, e).toContain(`"${e}"`);

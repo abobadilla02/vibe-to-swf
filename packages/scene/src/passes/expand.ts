@@ -70,5 +70,8 @@ function expandLayer(
         frameCount,
         rng,
       );
+    case 'track':
+      // Added in task 3 of the scene-keyframes spec; compile() refuses track layers until then.
+      throw new Error('the track generator is not implemented yet');
   }
 }

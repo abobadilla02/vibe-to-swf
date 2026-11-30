@@ -7,17 +7,35 @@
  * TypeScript unions in types.ts ever disagree.
  */
 
-import type { AnimateProperty, EasingName, GeneratorType, ShapeSpec } from './types.js';
+import type {
+  AnimateProperty,
+  EasingName,
+  GeneratorType,
+  ShapeSpec,
+  TrackEasingName,
+  TrackProperty,
+} from './types.js';
 
 export const SCENE_VOCABULARY = {
-  generators: ['grid', 'particle-stream', 'wave', 'scatter'],
-  shapes: ['rect', 'circle', 'ring'],
+  generators: ['grid', 'particle-stream', 'wave', 'scatter', 'track'],
+  shapes: ['rect', 'circle', 'ring', 'line'],
   animateProperties: ['opacity', 'scale', 'scaleX', 'scaleY', 'rotate', 'translateX', 'translateY'],
   easings: ['linear', 'easeIn', 'easeOut', 'easeInOut', 'pulse'],
+  /** Properties a `track` element can have keyframes for. */
+  trackProperties: ['x', 'y', 'rotate', 'scale', 'scaleX', 'scaleY', 'opacity'],
+  /** Easings between keyframes (no `pulse`). */
+  trackEasings: ['linear', 'easeIn', 'easeOut', 'easeInOut'],
 } as const;
 
+/**
+ * Generators the compiler can actually turn into bytes. The prompt advertises only these, so a
+ * model is never taught something compile() refuses. `track` validates, but it compiles only once
+ * task 3 of the scene-keyframes spec lands; then it joins this list.
+ */
+export const COMPILABLE_GENERATORS: readonly GeneratorType[] = SCENE_VOCABULARY.generators.filter((g) => g !== 'track');
+
 export const SCENE_LIMITS = {
-  maxFrames: 1200,
+  maxFrames: 1800,
   maxLayers: 32,
   maxElementsPerLayer: 5000,
   /** Sum over layers of elements x frames. Bounds compile time and output size. */
@@ -29,6 +47,13 @@ export const SCENE_LIMITS = {
   maxGridDimension: 200,
   maxAnimationsPerParam: 8,
   maxCycles: 64,
+  /** `track` generator: elements per layer, keyframes per track, depth of a parent chain. */
+  maxTrackElements: 32,
+  maxKeyframes: 64,
+  maxParentDepth: 8,
+  /** Stroke width of a `line`, in points. */
+  minLineWidthPt: 0.5,
+  maxLineWidthPt: 50,
 } as const;
 
 // ─── Compile-time drift guards ───────────────────────────────────────────────
@@ -45,4 +70,6 @@ export const vocabularyMatchesTypes: [
   Same<(typeof SCENE_VOCABULARY.shapes)[number], ShapeSpec['type']>,
   Same<(typeof SCENE_VOCABULARY.animateProperties)[number], AnimateProperty>,
   Same<(typeof SCENE_VOCABULARY.easings)[number], EasingName>,
-] = [true, true, true, true];
+  Same<(typeof SCENE_VOCABULARY.trackProperties)[number], TrackProperty>,
+  Same<(typeof SCENE_VOCABULARY.trackEasings)[number], TrackEasingName>,
+] = [true, true, true, true, true, true];

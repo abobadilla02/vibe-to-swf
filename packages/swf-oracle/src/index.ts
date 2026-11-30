@@ -73,6 +73,29 @@ function skipRect(buf: Uint8Array, byteOffset: number): number {
   return byteOffset + totalBytes;
 }
 
+/** Read a RECT (bit-packed, signed fields) at `byteOffset`: its four edges in twips. */
+function readRect(buf: Uint8Array, byteOffset: number): { xMin: number; xMax: number; yMin: number; yMax: number } {
+  let bit = byteOffset * 8;
+  const take = (n: number): number => {
+    let v = 0;
+    for (let i = 0; i < n; i++) {
+      v = v * 2 + ((buf[bit >>> 3]! >>> (7 - (bit & 7))) & 1);
+      bit++;
+    }
+    return v;
+  };
+  const signed = (n: number): number => {
+    const v = take(n);
+    return n > 0 && v >= 2 ** (n - 1) ? v - 2 ** n : v;
+  };
+  const nbits = take(5);
+  const xMin = signed(nbits);
+  const xMax = signed(nbits);
+  const yMin = signed(nbits);
+  const yMax = signed(nbits);
+  return { xMin, xMax, yMin, yMax };
+}
+
 /**
  * Independently walk a DefineShape3 (tag 32) payload and verify that the
  * style arrays and SHAPERECORD stream consume exactly the payload length.
@@ -83,8 +106,8 @@ function skipRect(buf: Uint8Array, byteOffset: number): number {
  */
 function checkDefineShape3(buf: Uint8Array, start: number, end: number): string | null {
   let pos = start + 2; // ShapeId
+  const bounds = readRect(buf, pos);
   pos = skipRect(buf, pos);
-
   let fillCount = buf[pos++]!;
   if (fillCount === 0xff) {
     fillCount = readUI16LE(buf, pos);
@@ -95,30 +118,42 @@ function checkDefineShape3(buf: Uint8Array, start: number, end: number): string 
     if (type !== 0x00) return `unsupported fill style type 0x${type.toString(16)}`;
     pos += 4; // RGBA
   }
-
   let lineCount = buf[pos++]!;
   if (lineCount === 0xff) {
     lineCount = readUI16LE(buf, pos);
     pos += 2;
   }
-  pos += lineCount * 6; // width UI16 + RGBA
-
+  // Each DefineShape3 line style is a UI16 width and an RGBA colour: 6 bytes.
+  let maxLineWidth = 0;
+  for (let i = 0; i < lineCount; i++) {
+    if (pos + 6 > end) return `line style ${i + 1} runs past the end of the shape`;
+    maxLineWidth = Math.max(maxLineWidth, readUI16LE(buf, pos));
+    pos += 6;
+  }
   const bitsByte = buf[pos++]!;
   const numFillBits = bitsByte >>> 4;
   const numLineBits = bitsByte & 0x0f;
-
   let bit = pos * 8;
   const limit = end * 8;
   const read = (n: number): number => {
     let v = 0;
     for (let i = 0; i < n; i++) {
       if (bit >= limit) throw new RangeError('shape records overrun payload');
-      v = (v << 1) | ((buf[bit >>> 3]! >>> (7 - (bit & 7))) & 1);
+      v = v * 2 + ((buf[bit >>> 3]! >>> (7 - (bit & 7))) & 1);
       bit++;
     }
     return v;
   };
+  const readSigned = (n: number): number => {
+    const v = read(n);
+    return n > 0 && v >= 2 ** (n - 1) ? v - 2 ** n : v;
+  };
 
+  // Every on-curve point the records visit, to check against the declared bounds. Control
+  // points of a curve may lie outside the bounds (the curve itself does not), so they are skipped.
+  let x = 0;
+  let y = 0;
+  const points: Array<[number, number]> = [];
   try {
     for (;;) {
       if (read(1) === 0) {
@@ -129,27 +164,65 @@ function checkDefineShape3(buf: Uint8Array, start: number, end: number): string 
         const moveTo = read(1);
         if (!(newStyles | lineStyle | fill1 | fill0 | moveTo)) break; // EndShapeRecord
         if (newStyles) return 'StateNewStyles is not supported by the oracle';
-        if (moveTo) read(2 * read(5));
-        if (fill0) read(numFillBits);
-        if (fill1) read(numFillBits);
-        if (lineStyle) read(numLineBits);
+        if (moveTo) {
+          const nb = read(5);
+          x = readSigned(nb);
+          y = readSigned(nb);
+          points.push([x, y]);
+        }
+        if (fill0) {
+          const i = read(numFillBits);
+          if (i > fillCount) return `FillStyle0 index ${i} but the shape has ${fillCount} fill style(s)`;
+        }
+        if (fill1) {
+          const i = read(numFillBits);
+          if (i > fillCount) return `FillStyle1 index ${i} but the shape has ${fillCount} fill style(s)`;
+        }
+        if (lineStyle) {
+          const i = read(numLineBits);
+          if (i > lineCount) return `LineStyle index ${i} but the shape has ${lineCount} line style(s)`;
+        }
       } else {
         const straight = read(1);
         const nb = read(4) + 2;
         if (straight) {
-          read(read(1) ? 2 * nb : 1 + nb);
+          if (read(1)) {
+            x += readSigned(nb);
+            y += readSigned(nb);
+          } else if (read(1)) {
+            y += readSigned(nb);
+          } else {
+            x += readSigned(nb);
+          }
+          points.push([x, y]);
         } else {
-          read(4 * nb);
+          // The anchor delta is measured from the CONTROL point, not from the current point.
+          const controlDx = readSigned(nb);
+          const controlDy = readSigned(nb);
+          const anchorDx = readSigned(nb);
+          const anchorDy = readSigned(nb);
+          x += controlDx + anchorDx;
+          y += controlDy + anchorDy;
+          points.push([x, y]);
         }
       }
     }
   } catch (e) {
     return e instanceof Error ? e.message : String(e);
   }
-
   const consumed = Math.ceil(bit / 8);
   if (consumed !== end) {
     return `shape records end at byte ${consumed} but payload ends at byte ${end}`;
+  }
+
+  // The declared bounds must contain every point the shape visits. A stroke extends half its
+  // width past the centre line, so points are expanded by half the widest line style. One twip
+  // of slack covers rounding of the bounds themselves.
+  const half = lineCount > 0 ? Math.ceil(maxLineWidth / 2) : 0;
+  for (const [px, py] of points) {
+    if (px - half < bounds.xMin - 1 || px + half > bounds.xMax + 1 || py - half < bounds.yMin - 1 || py + half > bounds.yMax + 1) {
+      return `shape bounds (${bounds.xMin},${bounds.yMin})-(${bounds.xMax},${bounds.yMax}) do not contain point (${px},${py}) expanded by ${half}`;
+    }
   }
   return null;
 }

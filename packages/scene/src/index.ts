@@ -22,6 +22,12 @@ export type {
   ParticleStreamParams,
   WaveParams,
   ScatterParams,
+  TrackParams,
+  TrackElement,
+  Track,
+  Keyframe,
+  LineShape,
+  ParentRef,
   LayerSpec,
   ShapeSpec,
   AnimateSpec,
@@ -84,6 +90,21 @@ export function compile(
 
   const allDiags: Diagnostic[] = [...validationDiags];
 
+  // scene-keyframes task 3 adds the track generator to the pipeline. Until it lands, a spec
+  // that validates but uses it is refused here, not crashed on later.
+  const unfinished = spec.layers.findIndex((l) => l.generator === 'track');
+  if (unfinished !== -1) {
+    return {
+      swfBytes: null,
+      diagnostics: [
+        ...allDiags,
+        { severity: 'error', code: 'FEATURE_NOT_READY', message: 'The "track" generator is not available yet. Use "grid", "particle-stream", "wave" or "scatter" with "animate" instead.', path: `/layers/${unfinished}` },
+      ],
+      manifest: emptyManifest,
+      hash: null,
+    };
+  }
+
   // Pass 2: Expand generators
   const layerFrames = expandLayers(spec);
 
@@ -135,7 +156,7 @@ export function compile(
 export { validateSceneSpec } from './passes/validate.js';
 
 export { sha256, sha256Hex } from './sha256.js';
-export { SCENE_LIMITS, SCENE_VOCABULARY } from './schema/vocabulary.js';
+export { COMPILABLE_GENERATORS, SCENE_LIMITS, SCENE_VOCABULARY } from './schema/vocabulary.js';
 export { EXAMPLES, DEMO_A, DEMO_B } from './examples.js';
 export type { Diagnostic } from '@vts/swf-core';
 export type { GeneratorType, EasingName, AnimateProperty, AnimateInput, GeneratorParams } from './schema/types.js';

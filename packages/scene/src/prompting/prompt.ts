@@ -1,6 +1,6 @@
 import type { Diagnostic } from '@vts/swf-core';
 import { DEMO_A, DEMO_B } from '../examples.js';
-import { SCENE_LIMITS, SCENE_VOCABULARY } from '../schema/vocabulary.js';
+import { COMPILABLE_GENERATORS, SCENE_LIMITS, SCENE_VOCABULARY } from '../schema/vocabulary.js';
 
 /** Most diagnostics sent back in a repair turn (keeps the turn small and focused). */
 export const MAX_REPAIR_DIAGNOSTICS = 20;
@@ -16,6 +16,19 @@ const list = (items: readonly string[]): string => items.map((i) => `"${i}"`).jo
 export function buildSystemPrompt(): string {
   const L = SCENE_LIMITS;
   const V = SCENE_VOCABULARY;
+  const trackReady = COMPILABLE_GENERATORS.includes('track');
+  const trackSection = trackReady
+    ? `- "track": { "elements": [ <Element>, ... ] }   1..${L.maxTrackElements} elements; use it for anything that must follow a sequence of moves
+  Element = { "x"?: Track, "y"?: Track, "rotate"?: Track, "scale"?: Track, "scaleX"?: Track, "scaleY"?: Track, "opacity"?: Track, "parent"?: { "layer": "<id of an EARLIER track layer>", "element"?: 0 }, "attach"?: { "x"?: n, "y"?: n } }
+  Track = [ { "frame": integer 0..frameCount-1, "value": n, "easing"?: ${list(V.trackEasings)} }, ... ]   1..${L.maxKeyframes} keyframes, frames strictly increasing.
+  Before the first keyframe the value is the first one; after the last it is the last; between two keyframes it moves with the FIRST one's easing (default "linear").
+  Defaults when a track is absent: x 0, y 0, rotate 0, scale 1, opacity 1. x and y are positions in points (with a parent, relative to the attach point); rotate is degrees, clockwise, about the shape's origin. Use "scale" or "scaleX"/"scaleY", never both. Has no "animate".
+  "parent" makes the element follow another: its origin is placed at "attach" in the parent's own space (which rotates and scales with the parent), and its own tracks add to that. Use it for jointed shapes: an upper arm is a child of the torso, a forearm is a child of the upper arm. A parent must use "scale", not "scaleX"/"scaleY". Chains are at most ${L.maxParentDepth} deep.
+  To loop, make each track's last keyframe equal its first.`
+    : '';
+  const shortLoopRule = trackReady
+    ? `- A Scene Spec is ONE short looping scene. It has no story beats and no library of character poses; "track" lets you script moves between keyframes, but only inside the loop. For a request such as a story, a fight, a chase or a sequence of actions, make a short looping approximation of its mood with moving shapes, rhythm and color. Never stretch "frameCount" or "cycles" to fill a requested duration; a short loop is the correct answer.`
+    : `- A Scene Spec is ONE short looping scene. It has no timeline of scripted events, no story beats and no character poses. For a request such as a story, a fight, a chase or a sequence of actions, make a short looping approximation of its mood with moving shapes, rhythm and color. Never stretch "frameCount" or "cycles" to fill a requested duration; a short loop is the correct answer.`;
 
   return `You turn a short description of an animation into a Scene Spec: one JSON object that a deterministic compiler turns into a Flash-compatible SWF file. You never write coordinates for individual frames or any binary data. You choose generators, shapes, colors and animations; the compiler does the geometry.
 
@@ -33,7 +46,7 @@ Reply with exactly one JSON object and nothing else: no prose, no markdown, no c
   "layers": [ <Layer>, ... ]                             // 1..${L.maxLayers} layers; the first layer is drawn at the back
 }
 
-Layer = { "id": <unique non-empty string>, "generator": <one of ${list(V.generators)}>, "params": <generator params>, "shape": <Shape> }
+Layer = { "id": <unique non-empty string>, "generator": <one of ${list(COMPILABLE_GENERATORS)}>, "params": <generator params>, "shape": <Shape> }
 
 All lengths are in points. The origin is the top-left corner of the canvas and y grows downward.
 
@@ -44,6 +57,9 @@ All lengths are in points. The origin is the top-left corner of the canvas and y
             positioned by its CENTER; innerRadius must be less than outerRadius; sweep in (0, 360] (default 360),
             startAngle default 0 (0 = pointing right, increasing clockwise). A sweep below 360 leaves a gap, which is
             what makes rotation visible; a full ring looks identical when rotated.
+- "line":   { "type": "line", "x2": dx, "y2": dy, "width": points, "stroke": color }
+            a stroked line from the shape's origin (0, 0) to (x2, y2), so it is positioned by, and rotates about, its START
+            point: the start is a joint. width ${L.minLineWidthPt}..${L.maxLineWidthPt}; the length is at most ${L.maxShapeDimensionPt}. A line has "stroke", never "fill".
 Colors are "#RRGGBB" or "#RRGGBBAA" (AA is alpha, 00 transparent, FF opaque). Every shape dimension is at most ${L.maxShapeDimensionPt}.
 Rotation and scale pivot around the shape's origin, so use circle/ring (centered) for spinning and pulsing in place.
 
@@ -61,6 +77,7 @@ Rotation and scale pivot around the shape's origin, so use circle/ring (centered
   Always set "axis" to "y" (vertical displacement is the only behavior). Has no "animate".
 - "scatter": { "count", "minX", "maxX", "minY", "maxY", "animate"? }
   Elements at fixed seeded random positions inside that box; they do not move unless "animate" says so.
+${trackSection}
 "count" is at most ${L.maxElementsPerLayer} per layer, and the sum over layers of (elements x frameCount) must be at most ${L.maxTotalPlacements}. Prefer modest counts (tens to a few hundred).
 
 # Animation (only on "grid" and "scatter")
@@ -77,7 +94,7 @@ Rotation and scale pivot around the shape's origin, so use circle/ring (centered
 - Vary colors, sizes and speeds across layers for depth; prefer bold saturated palettes unless asked otherwise. Give different rings or layers different rotation speeds and pulse "cycles".
 - Keep it simple and legible: a few layers, each with a clear role.
 - Stay inside every limit above. Never set "cycles" above ${L.maxCycles}. For faster or bigger motion use a wider from/to range (for example rotate to 720 or 1080) instead of more cycles.
-- A Scene Spec is ONE short looping scene. It has no timeline of scripted events, no story beats and no character poses. For a request such as a story, a fight, a chase or a sequence of actions, make a short looping approximation of its mood with moving shapes, rhythm and color. Never stretch "frameCount" or "cycles" to fill a requested duration; a short loop is the correct answer.
+${shortLoopRule}
 - Text, letters and glyphs cannot be drawn directly; approximate them with small rects (for example falling characters as short rect streaks).
 - Reply {"unsupported": "<one short sentence>"} ONLY when there is no reasonable visual approximation using the shapes above, for example audio, photographs, interactivity or 3D. Otherwise always produce the closest animation you can.
 
