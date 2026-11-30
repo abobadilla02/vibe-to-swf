@@ -110,6 +110,11 @@ and any violent or gory content. If this change works, those are the next spec, 
 - **REQ-KEY-050** Every spec that is valid today SHALL compile to the same bytes as before. The four
   golden hashes (Demo A and B, with and without background) and the `rain-smoke` hash SHALL be
   unchanged.
+- **REQ-KEY-052** Exception to REQ-KEY-050, found in task 3: opacity is clamped to 0..1 where it becomes
+  the alpha multiplier, so a spec whose opacity leaves 0..1 may produce different bytes. Such specs
+  rendered the same below 64 and drew nothing at 64 or more, because the colour-transform width
+  overflowed. A position or scale beyond SWF's 31-bit MATRIX fields is a `TRANSFORM_OUT_OF_RANGE`
+  diagnostic instead of a silently wrong file.
 - **REQ-KEY-051** The prompt text and the vocabulary are expected to change; their tests are updated
   with them, and nothing else is.
 

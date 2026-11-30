@@ -258,10 +258,11 @@ export class BitReader {
    */
   readSB(nBits: number): number {
     if (nBits === 0) return 0;
-    const raw = this.readBits(nBits);
-    // Sign-extend: if the MSB of raw is 1, the value is negative
-    const signBit = 1 << (nBits - 1);
-    return raw & signBit ? raw - (signBit << 1) : raw;
+    const raw = this.readBits(nBits); // unsigned
+    // Sign-extend with plain arithmetic: `1 << 31` is negative in JavaScript, so shifting
+    // the sign bit for a 31- or 32-bit field used to decode -2^30 as 3221225472.
+    const half = 2 ** (nBits - 1);
+    return raw >= half ? raw - 2 * half : raw;
   }
 
   /**

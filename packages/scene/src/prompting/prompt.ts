@@ -1,6 +1,6 @@
 import type { Diagnostic } from '@vts/swf-core';
 import { DEMO_A, DEMO_B } from '../examples.js';
-import { COMPILABLE_GENERATORS, SCENE_LIMITS, SCENE_VOCABULARY } from '../schema/vocabulary.js';
+import { COMPILABLE_GENERATORS, SCENE_LIMITS, SCENE_VOCABULARY, TRACK_PARENTS_COMPILE } from '../schema/vocabulary.js';
 
 /** Most diagnostics sent back in a repair turn (keeps the turn small and focused). */
 export const MAX_REPAIR_DIAGNOSTICS = 20;
@@ -17,17 +17,27 @@ export function buildSystemPrompt(): string {
   const L = SCENE_LIMITS;
   const V = SCENE_VOCABULARY;
   const trackReady = COMPILABLE_GENERATORS.includes('track');
+  // parent / attach are taught only once they compile (REQ-KEY-043).
+  const parents = TRACK_PARENTS_COMPILE;
+  const elementFields = parents
+    ? `"x"?: Track, "y"?: Track, "rotate"?: Track, "scale"?: Track, "scaleX"?: Track, "scaleY"?: Track, "opacity"?: Track, "parent"?: { "layer": "<id of an EARLIER track layer>", "element"?: 0 }, "attach"?: { "x"?: n, "y"?: n }`
+    : `"x"?: Track, "y"?: Track, "rotate"?: Track, "scale"?: Track, "scaleX"?: Track, "scaleY"?: Track, "opacity"?: Track`;
+  const parentText = parents
+    ? `
+  "parent" makes the element follow another: its origin is placed at "attach" in the parent's own space (which rotates and scales with the parent), and its own tracks add to that. Use it for jointed shapes: an upper arm is a child of the torso, a forearm is a child of the upper arm. A parent must use "scale", not "scaleX"/"scaleY". Chains are at most ${L.maxParentDepth} deep.`
+    : `
+  Every element is positioned on its own: to move shapes together, give them the same "x" and "y" keyframes.`;
   const trackSection = trackReady
     ? `- "track": { "elements": [ <Element>, ... ] }   1..${L.maxTrackElements} elements; use it for anything that must follow a sequence of moves
-  Element = { "x"?: Track, "y"?: Track, "rotate"?: Track, "scale"?: Track, "scaleX"?: Track, "scaleY"?: Track, "opacity"?: Track, "parent"?: { "layer": "<id of an EARLIER track layer>", "element"?: 0 }, "attach"?: { "x"?: n, "y"?: n } }
+  Element = { ${elementFields} }
   Track = [ { "frame": integer 0..frameCount-1, "value": n, "easing"?: ${list(V.trackEasings)} }, ... ]   1..${L.maxKeyframes} keyframes, frames strictly increasing.
   Before the first keyframe the value is the first one; after the last it is the last; between two keyframes it moves with the FIRST one's easing (default "linear").
-  Defaults when a track is absent: x 0, y 0, rotate 0, scale 1, opacity 1. x and y are positions in points (with a parent, relative to the attach point); rotate is degrees, clockwise, about the shape's origin. Use "scale" or "scaleX"/"scaleY", never both. Has no "animate".
-  "parent" makes the element follow another: its origin is placed at "attach" in the parent's own space (which rotates and scales with the parent), and its own tracks add to that. Use it for jointed shapes: an upper arm is a child of the torso, a forearm is a child of the upper arm. A parent must use "scale", not "scaleX"/"scaleY". Chains are at most ${L.maxParentDepth} deep.
+  Defaults when a track is absent: x 0, y 0, rotate 0, scale 1, opacity 1. x and y are canvas positions in points of the shape's origin (${parents ? 'with a parent, relative to the attach point' : 'so set them, or the element sits at the top-left corner'}); rotate is degrees, clockwise, about the shape's origin. Use "scale" or "scaleX"/"scaleY", never both. Has no "animate".
+  Value ranges: x and y within +/-${L.maxTrackPositionPt}, rotate within +/-${L.maxTrackRotateDeg}, scale within +/-${L.maxTrackScale}, opacity 0..1.${parentText}
   To loop, make each track's last keyframe equal its first.`
     : '';
   const shortLoopRule = trackReady
-    ? `- A Scene Spec is ONE short looping scene. It has no story beats and no library of character poses; "track" lets you script moves between keyframes, but only inside the loop. For a request such as a story, a fight, a chase or a sequence of actions, make a short looping approximation of its mood with moving shapes, rhythm and color. Never stretch "frameCount" or "cycles" to fill a requested duration; a short loop is the correct answer.`
+    ? `- Without "track", a Scene Spec is ONE short looping scene: never stretch "frameCount" or "cycles" to fill a requested duration, because the same motion would only repeat; a short loop is the correct answer. With "track", keyframes script different moves across the scene, so a requested length IS meaningful: use it when it fits the limits (frameCount at most ${L.maxFrames}; at 24 fps that is ${Math.floor(L.maxFrames / 24)} seconds) and keep the element count low enough for the placement limit. There is no library of story beats or character poses: build sequences from keyframes. For a story, a fight or a chase, make a simple, symbolic version of it with moving shapes, rhythm and color.`
     : `- A Scene Spec is ONE short looping scene. It has no timeline of scripted events, no story beats and no character poses. For a request such as a story, a fight, a chase or a sequence of actions, make a short looping approximation of its mood with moving shapes, rhythm and color. Never stretch "frameCount" or "cycles" to fill a requested duration; a short loop is the correct answer.`;
 
   return `You turn a short description of an animation into a Scene Spec: one JSON object that a deterministic compiler turns into a Flash-compatible SWF file. You never write coordinates for individual frames or any binary data. You choose generators, shapes, colors and animations; the compiler does the geometry.

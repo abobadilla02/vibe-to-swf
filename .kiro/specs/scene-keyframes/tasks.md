@@ -1,7 +1,7 @@
 # scene-keyframes — Implementation Tasks
 
 **Version:** 0.1.0
-**Status:** Task 1 done 2026-11-22 on branch `feature/keyframes`. Tasks 2-6 not started. Gate: end of Nov 27.
+**Status:** Tasks 1-3 done 2026-11-22 on branch `feature/keyframes`. Tasks 4-6 not started. Gate: end of Nov 27.
 
 ## Schedule (today is 2026-11-22; submission is 2026-12-04, 2:00 PM PST)
 
@@ -35,7 +35,22 @@ of the last days, so a failed gate means stopping, not extending.
 - Differential test: compile → oracle → decode.
 - First Ruffle look: a single line, rotated, in a throwaway spec; note caps and thin-stroke behaviour.
 
+## Task 2 result
+- **Done.** Lines compile to a stroke-only DefineShape3; the writer no longer warns `OPEN_PATH` for
+  unfilled paths and refuses a style index it cannot encode; the oracle checks line styles, style
+  indices and shape bounds without importing swf-core. Ruffle, measured in the e2e: strokes have the
+  right thickness, 0.5 pt stays visible, ends get caps, rotation pivots on the start point, and stroke
+  thickness scales with the instance.
+
 ## Task 3: Track generator  (REQ-KEY-012..016, PROP-KEY-001)
+- **Done.** `track` compiles and is taught by the prompt; `parent` and `attach` still validate but are
+  refused by `compile()` and not taught, until task 4 (`TRACK_PARENTS_COMPILE`). Keyframe values are
+  range-checked. REQ-PRM-011 now honours a requested length for track scenes. Ruffle: a keyframed
+  line slides and rotates on screen. Found and fixed three older bugs on the way: an opacity of 64 or
+  more drew the element invisible (CXFORM width overflow), MATRIX translate or scale past 31 bits was
+  truncated, and `readSB` decoded 31-bit negatives wrongly. Opacity is now clamped to 0..1 where it is
+  written, so a spec whose opacity leaves 0..1 can produce different bytes than before (the rendering
+  was already the same below 64, and broken above); no golden hash changed.
 - When `track` compiles: add it to `COMPILABLE_GENERATORS`, remove the `FEATURE_NOT_READY` guard, and
   check the prompt then teaches `track`, `parent` and keyframes (REQ-KEY-043). The prompt test that
   forbids those words runs only while `track` is held back.

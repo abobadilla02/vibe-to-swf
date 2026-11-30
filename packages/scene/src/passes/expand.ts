@@ -2,6 +2,7 @@ import { mulberry32 } from '@vts/swf-core';
 import { generateGrid } from '../generators/grid.js';
 import { generateParticleStream } from '../generators/particle-stream.js';
 import { generateScatter } from '../generators/scatter.js';
+import { generateTrack } from '../generators/track.js';
 import { generateWave } from '../generators/wave.js';
 import type { LayerFrames } from '../ir.js';
 import type {
@@ -10,6 +11,7 @@ import type {
   ParticleStreamParams,
   ScatterParams,
   SceneSpec,
+  TrackParams,
   WaveParams,
 } from '../schema/types.js';
 
@@ -71,7 +73,6 @@ function expandLayer(
         rng,
       );
     case 'track':
-      // Added in task 3 of the scene-keyframes spec; compile() refuses track layers until then.
-      throw new Error('the track generator is not implemented yet');
+      return generateTrack(layer.params as TrackParams, frameCount);
   }
 }

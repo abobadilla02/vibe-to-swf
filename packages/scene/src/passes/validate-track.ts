@@ -14,10 +14,32 @@ const TRACK_KEYS = ['x', 'y', 'rotate', 'scale', 'scaleX', 'scaleY', 'opacity'] 
 const isTrackLayer = (layer: LayerSpec | undefined): layer is LayerSpec & { params: TrackParams } =>
   layer !== undefined && layer.generator === 'track';
 
-function keyframeDiagnostics(track: Track, frameCount: number, base: string): Diagnostic[] {
+/** Allowed value range per track property: wide for real scenes, far from SWF field limits. */
+function valueRange(property: (typeof TRACK_KEYS)[number]): [number, number, string] {
+  const L = SCENE_LIMITS;
+  switch (property) {
+    case 'x':
+    case 'y':
+      return [-L.maxTrackPositionPt, L.maxTrackPositionPt, 'points'];
+    case 'rotate':
+      return [-L.maxTrackRotateDeg, L.maxTrackRotateDeg, 'degrees'];
+    case 'scale':
+    case 'scaleX':
+    case 'scaleY':
+      return [-L.maxTrackScale, L.maxTrackScale, 'times'];
+    case 'opacity':
+      return [0, 1, '(0 is transparent, 1 opaque)'];
+  }
+}
+
+function keyframeDiagnostics(track: Track, frameCount: number, base: string, property: (typeof TRACK_KEYS)[number]): Diagnostic[] {
   const out: Diagnostic[] = [];
+  const [min, max, unit] = valueRange(property);
   let previous = -1;
   track.forEach((key, k) => {
+    if (key.value < min || key.value > max) {
+      out.push(error('KEYFRAME_VALUE_RANGE', `A "${property}" keyframe value must be from ${min} to ${max} ${unit}; got ${key.value}.`, `${base}/${k}/value`));
+    }
     const at = `${base}/${k}/frame`;
     if (key.frame >= frameCount) {
       out.push(error('KEYFRAME_OUT_OF_RANGE', `Keyframe frame ${key.frame} is outside 0..${frameCount - 1} (frameCount is ${frameCount}).`, at));
@@ -42,7 +64,7 @@ function trackLayerDiagnostics(spec: SceneSpec, index: number, firstIndexOf: Map
 
     for (const key of TRACK_KEYS) {
       const track = element[key];
-      if (track !== undefined) out.push(...keyframeDiagnostics(track, spec.frameCount, `${at}/${key}`));
+      if (track !== undefined) out.push(...keyframeDiagnostics(track, spec.frameCount, `${at}/${key}`, key));
     }
 
     if (element.scale !== undefined) {

@@ -686,6 +686,43 @@ try {
   const thicknessScales = Math.abs(orangeScaled.height - 20 * px) <= 0.2 * 20 * px + 2;
   console.log(`  [info] stroke thickness ${thicknessScales ? 'scales with the instance' : 'stays fixed when the instance is scaled'}`);
   check('the stroke thickness follows one of the two known behaviours', thicknessScales || Math.abs(orangeScaled.height - 10 * px) <= 0.25 * 10 * px + 2, `${orangeScaled.height}`);
+  // A track scene: one orange stick slides left to right and back over 48 frames (2 s at 24 fps).
+  const slide = {
+    version: '1.0',
+    seed: 1,
+    canvas: { width: 300, height: 300 },
+    background: '#101018',
+    frameRate: 24,
+    frameCount: 48,
+    layers: [
+      {
+        id: 'stick',
+        generator: 'track',
+        params: {
+          elements: [
+            {
+              x: [{ frame: 0, value: 30 }, { frame: 24, value: 250, easing: 'easeInOut' }, { frame: 47, value: 30 }],
+              y: [{ frame: 0, value: 100 }],
+              rotate: [{ frame: 0, value: 0 }, { frame: 24, value: 45 }, { frame: 47, value: 0 }],
+            },
+          ],
+        },
+        shape: { type: 'line', x2: 0, y2: 100, width: 10, stroke: '#ff8800' },
+      },
+    ],
+  };
+  await setTextarea(strokes, 'textarea.editor', JSON.stringify(slide));
+  await click(strokes, 'Compile spec');
+  await waitStatus(strokes, /^Ready:/);
+  const positions = [];
+  for (let i = 0; i < 6; i++) {
+    await sleep(300);
+    positions.push((await colorBox(strokes, await previewShot(strokes), ORANGE)).minX);
+  }
+  console.log(`  [info] track scene, stick left edge over ~1.8 s: ${positions.join(', ')} px`);
+  check('a track scene compiles and Ruffle draws it', positions.every((x) => x !== undefined && x >= 0), positions.join(','));
+  check('the keyframed element moves across the stage', Math.max(...positions) - Math.min(...positions) > 60 * px, positions.join(','));
+  await strokes.screenshot({ path: join(out, 'track-slide.png') });
   await strokes.close();
 
   // ── 10. Reduced motion starts paused ───────────────────────────────────────

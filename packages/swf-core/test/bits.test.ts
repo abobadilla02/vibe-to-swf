@@ -207,3 +207,17 @@ describe('BitReader', () => {
     expect(r.readUI32LE()).toBe(0x12345678);
   });
 });
+
+// Found while building scene-keyframes task 3: 31-bit fields (MATRIX translate) decoded wrong.
+describe('signed fields up to 32 bits', () => {
+  it.each([1, 2, 8, 16, 30, 31, 32])('round-trips the extremes of a %i-bit field', (n) => {
+    const lo = -(2 ** (n - 1));
+    const hi = 2 ** (n - 1) - 1;
+    for (const v of [lo, lo + 1, -1, 0, hi].filter((x) => x >= lo && x <= hi)) {
+      const w = new BitWriter();
+      w.writeSB(v, n);
+      w.alignByte();
+      expect(new BitReader(w.getBytes()).readSB(n), `${v} in ${n} bits`).toBe(v);
+    }
+  });
+});

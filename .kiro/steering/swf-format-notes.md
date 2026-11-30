@@ -183,3 +183,26 @@ come before the first `ShowFrame`; players ignore it afterwards.
 (for example Ruffle's `backgroundColor`) makes the preview differ from the export and
 hides a missing background until someone opens the file elsewhere. `writeSWF` rejects a
 duplicate or a late tag, and the oracle checks length, count and position itself.
+
+## 21. Strokes: Line Styles in DefineShape3
+
+A DefineShape3 line style is a UI16 width in twips plus RGBA (6 bytes). It has no cap, join or
+scaling fields; those came with DefineShape4. A stroke-only path selects a line style in the
+style-change record and no fill, and it is open by design.
+
+**Rule:** emit a line as one line style, no fill style, `moveTo (0, 0)` with `lineStyle 1`, and one
+straight edge. Make the bounds contain both endpoints expanded by half the stroke width, because the
+stroke extends past its centre line. Never warn about an open path that fills nothing. Measured in
+Ruffle (scene-keyframes task 2): ends are drawn with caps, the stroke thickness scales with the
+instance's scale, and 0.5 pt (10 twips) is still visible.
+
+## 22. Every Bit-Width Field Has a Ceiling
+
+Bit widths are themselves stored in small fields: 4 bits for CXFORM terms (at most 15 signed bits,
+so a multiplier of 16383), 5 bits for MATRIX scale, rotate and translate (at most 31 signed bits),
+4 bits for edge records (see rule 18). A value that needs more does not fail on its own: the width
+wraps and the file silently describes something else (an opacity of 100 became fully transparent).
+
+**Rule:** encoders throw instead of truncating, and the scene pipeline turns every case it can reach
+into a diagnostic before the encoder runs. In JavaScript, sign-extend with arithmetic
+(`raw - 2 ** n`), not shifts: `1 << 31` is negative.

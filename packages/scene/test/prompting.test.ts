@@ -6,6 +6,7 @@ import {
   KIT_PLACEHOLDER,
   SCENE_LIMITS,
   COMPILABLE_GENERATORS,
+  TRACK_PARENTS_COMPILE,
   SCENE_VOCABULARY,
   buildFixRequest,
   buildPromptKit,
@@ -116,7 +117,10 @@ describe('PROP-STU-005: the kit teaches the whole vocabulary', () => {
     expect(kit).toContain(`Never set "cycles" above ${SCENE_LIMITS.maxCycles}`);
     expect(kit).toContain('wider from/to range');
     expect(kit).toContain('ONE short looping scene');
-    expect(kit).toContain('Never stretch "frameCount" or "cycles" to fill a requested duration');
+    expect(kit).toContain('never stretch "frameCount" or "cycles" to fill a requested duration');
+    // With track compiling, a requested length is honoured for track scenes (REQ-PRM-011 b).
+    expect(kit).toContain('With "track", keyframes script different moves across the scene, so a requested length IS meaningful');
+    expect(kit).toContain(`frameCount at most ${SCENE_LIMITS.maxFrames}`);
   });
 
   it('never teaches a generator that compile() refuses', () => {
@@ -124,9 +128,9 @@ describe('PROP-STU-005: the kit teaches the whole vocabulary', () => {
       if (COMPILABLE_GENERATORS.includes(g)) continue;
       expect(kit, g).not.toContain(`"${g}"`);
     }
-    // While track is held back, neither are the words that only make sense with it.
-    if (!COMPILABLE_GENERATORS.includes('track')) {
-      for (const word of ['"parent"', '"attach"', 'keyframe']) expect(kit, word).not.toContain(word);
+    // parent / attach are taught only once they compile (REQ-KEY-043).
+    if (!TRACK_PARENTS_COMPILE) {
+      for (const word of ['"parent"', '"attach"']) expect(kit, word).not.toContain(word);
     }
   });
 

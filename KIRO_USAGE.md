@@ -619,3 +619,24 @@ compiles, a test forbids `track`, `parent`, `attach` and keyframes in the kit wh
 and the refusal message now names the generators to use instead.
 ### Not verified
 No assistant has been run against the corrected kit.
+
+---
+## Phase 17: scene-keyframes tasks 2 and 3, strokes and keyframes (2026-11-22)
+Lines now compile to stroke-only DefineShape3 shapes, and the oracle independently checks line
+styles, style indices and shape bounds. The Studio e2e measures how Ruffle actually draws a stroke
+rather than assuming: right thickness, 0.5 pt still visible, caps on the ends, rotation about the
+start point, and thickness that scales with the shape. The `track` generator compiles, so keyframed
+scenes work and the prompt kit teaches them; `parent` still waits for task 4 and is neither taught
+nor compiled. A requested length is now honoured for track scenes (REQ-PRM-011 revised), which
+answers the owner's one-minute request that came back as ten seconds.
+Keyframes let a spec set any position, scale or opacity directly, so the range of every field was
+tested. That found three bugs that predate this work: an opacity of 64 or more drew the element
+invisible, MATRIX values past 31 bits were truncated, and the bit reader sign-extended 31-bit
+negatives wrongly. The encoders now throw instead of truncating, `compile()` reports
+`TRANSFORM_OUT_OF_RANGE` before they run, and opacity is clamped. Two steering rules (21, 22) record
+the lessons. The demos' golden hashes are unchanged. Every new test was checked by deliberately
+breaking the code it covers; a bounds check and a curve-end calculation in the oracle first survived
+that, and got new tests.
+### Not verified
+No assistant has been run against the kit that teaches `track`. Rendering was checked in Ruffle only.
+Byte output changed for specs whose opacity leaves 0..1 (REQ-KEY-052).

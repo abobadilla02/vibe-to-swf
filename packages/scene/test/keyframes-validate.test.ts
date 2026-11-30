@@ -358,11 +358,13 @@ describe('parent attachment (REQ-KEY-020..023)', () => {
   });
 });
 
-describe('until tasks 2 and 3 land (temporary)', () => {
-  it('a spec that validates but uses lines or tracks is refused by compile, not crashed on', () => {
+describe('until task 4 lands (temporary)', () => {
+  it('a spec that uses parent is refused by compile with a message that says what to do instead', () => {
     const r = compile(figure() as never, { format: 'fws' });
     expect(r.swfBytes).toBeNull();
     expect(r.diagnostics.map((d) => d.code)).toEqual(['FEATURE_NOT_READY']);
+    expect(r.diagnostics[0]!.path).toBe('/layers/1/params/elements/0/parent');
+    expect(r.diagnostics[0]!.message).toContain('give the element its own "x" and "y" tracks');
   });
 });
 

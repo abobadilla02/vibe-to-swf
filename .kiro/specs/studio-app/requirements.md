@@ -219,21 +219,13 @@ this section needs a backend, a model key or network access.
   extraction result: the existing prompt and extractor tests are the regression check.
 - **REQ-PRM-011** The system prompt SHALL tell the model (a) to stay within `cycles` 1 to
   `maxCycles` and to get faster or larger motion from a larger `from`/`to` range instead of more
-  cycles, and (b) that a Scene Spec is one short looping scene with no story beats or library of character
-  poses (keyframes in `track`, when available, script moves only inside the loop), so a request for such content gets a short looping approximation of
-  its mood, and `frameCount` and `cycles` are never stretched to fill a requested duration. Found
-  2026-11-01: for a request for a one-minute fight scene, an assistant exceeded the `cycles` limit on
-  two layers while stretching motion to fill the time.
-
-### Out of scope here
-
-- A user-supplied provider key stored in the browser (needs its own security decision: storage, CORS,
-  no CSP).
-- Any hosted key for the public site.
-- Deploying the site without the generate Lambda (infra decision, see Open questions).
-
-### Open questions
-
+  cycles, and (b) that without `track` a Scene Spec is one short loop whose `frameCount` and `cycles`
+  are never stretched to fill a requested duration, while with `track` a requested length SHALL be
+  used when it fits the limits, because keyframes make a longer scene different, not repeated. There
+  is no library of story beats or poses, so stories and fights get a simple, symbolic version.
+  Found 2026-11-01: for a one-minute fight scene, an assistant exceeded `cycles` while stretching
+  motion. Revised 2026-11-22 when `track` compiled: the owner asked for a one-minute animation and got
+  ten seconds, which the old rule caused.
 - **Q1.** Should `infra` support a deploy without the Lambda, secret and budget (static site only),
   with `config.json` omitting `generateUrl`? Without it a deployed site still shows a Generate button
   that fails with a 502 on an account like the owner's. Proposed: a context flag `generate=off`.

@@ -32,7 +32,13 @@ export const SCENE_VOCABULARY = {
  * model is never taught something compile() refuses. `track` validates, but it compiles only once
  * task 3 of the scene-keyframes spec lands; then it joins this list.
  */
-export const COMPILABLE_GENERATORS: readonly GeneratorType[] = SCENE_VOCABULARY.generators.filter((g) => g !== 'track');
+export const COMPILABLE_GENERATORS: readonly GeneratorType[] = SCENE_VOCABULARY.generators;
+
+/**
+ * Whether `parent` / `attach` on a track element compile. They validate now; they compile once
+ * task 4 of the scene-keyframes spec lands. Until then the prompt does not teach them (REQ-KEY-043).
+ */
+export const TRACK_PARENTS_COMPILE = false;
 
 export const SCENE_LIMITS = {
   maxFrames: 1800,
@@ -54,6 +60,10 @@ export const SCENE_LIMITS = {
   /** Stroke width of a `line`, in points. */
   minLineWidthPt: 0.5,
   maxLineWidthPt: 50,
+  /** Keyframe value ranges. Wide enough for any scene, narrow enough to stay far from SWF's field limits. */
+  maxTrackPositionPt: 100_000,
+  maxTrackRotateDeg: 100_000,
+  maxTrackScale: 1000,
 } as const;
 
 // ─── Compile-time drift guards ───────────────────────────────────────────────

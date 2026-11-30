@@ -183,6 +183,8 @@ export function instanceMatrix(inst: InstanceSpec): Matrix {
   return matrix;
 }
 
+const clamp01 = (v: number): number => Math.min(1, Math.max(0, v));
+
 function makeDefineSprite(layer: LayerIR): DefineSpriteTag {
   const { frames, shapeEntry, spriteId } = layer;
   const frameCount = frames.length;
@@ -209,9 +211,13 @@ function makeDefineSprite(layer: LayerIR): DefineSpriteTag {
       // A color transform persists on the display object until replaced. So we
       // must also emit one when alpha returns to 1, or the previous (<1) alpha
       // would stick.
-      const prevAlpha = f > 0 ? (frames[f - 1]![e]?.alpha ?? 1) : 1;
-      if (inst.alpha < 1 || prevAlpha < 1) {
-        po2.colorTransform = { multA: Math.round(inst.alpha * 256) };
+      //
+      // Opacity means 0..1. It is clamped here, where it becomes the alpha multiplier: a value of
+      // 64 or more used to overflow the colour transform and draw the element fully transparent.
+      const alpha = clamp01(inst.alpha);
+      const prevAlpha = f > 0 ? clamp01(frames[f - 1]![e]?.alpha ?? 1) : 1;
+      if (alpha < 1 || prevAlpha < 1) {
+        po2.colorTransform = { multA: Math.round(alpha * 256) };
       }
 
       innerTags.push(po2);
