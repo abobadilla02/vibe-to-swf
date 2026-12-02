@@ -1,3 +1,4 @@
+import type { DefineShapeTag } from '@vts/swf-core';
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { writeSWF } from '../../swf-core/src/writer.js';
@@ -172,7 +173,8 @@ describe('parseSwfStructure — DefineShape3 and FrameCount checks', () => {
       {
         tagType: 32,
         shapeId: 1,
-        shapeBounds: { xMin: 0, xMax: 200, yMin: 0, yMax: 200 },
+        // A 20-twip stroke extends 10 past the centre line, and the bounds must include it.
+        shapeBounds: { xMin: -10, xMax: 210, yMin: -10, yMax: 210 },
         fillStyles: [{ type: 0x00, color: { r: 0, g: 255, b: 0, a: 255 } }],
         lineStyles: [{ width: 20, color: { r: 255, g: 0, b: 0, a: 255 } }],
         records: [
@@ -294,5 +296,145 @@ describe('parseSwfStructure — SetBackgroundColor', () => {
     const result = parseSwfStructure(corrupt);
     expect(result.ok).toBe(false);
     expect(result.errors.some((e) => e.includes('payload length 2, expected 3'))).toBe(true);
+  });
+});
+
+// ─── Strokes and bounds (scene-keyframes REQ-KEY-005) ────────────────────────
+
+describe('parseSwfStructure: line styles and shape bounds', () => {
+  const line = (over: Partial<DefineShapeTag> = {}): SwfMovie => ({
+    version: 6,
+    frameRate: 24,
+    frameSize: { xMin: 0, xMax: 4000, yMin: 0, yMax: 4000 },
+    frameCount: 1,
+    tags: [
+      {
+        tagType: 32,
+        shapeId: 1,
+        // A 40-twip stroke from (0,0) to (300,-200): 20 past the centre line each way.
+        shapeBounds: { xMin: -20, xMax: 320, yMin: -220, yMax: 20 },
+        fillStyles: [],
+        lineStyles: [{ width: 40, color: { r: 1, g: 2, b: 3, a: 255 } }],
+        records: [
+          { type: 'styleChange', moveTo: { x: 0, y: 0 }, lineStyle: 1 },
+          { type: 'straightEdge', deltaX: 300, deltaY: -200 },
+          { type: 'end' },
+        ],
+        ...over,
+      },
+      { tagType: 1 },
+    ],
+  });
+  const check = (m: SwfMovie) => {
+    const { bytes } = writeSWF(m, { format: 'fws' });
+    return parseSwfStructure(bytes!);
+  };
+
+  it('accepts a stroke-only line, including a negative direction', () => {
+    expect(check(line()).errors).toEqual([]);
+  });
+
+  it('rejects bounds that stop at the centre line of a stroke', () => {
+    const r = check(line({ shapeBounds: { xMin: 0, xMax: 300, yMin: -200, yMax: 0 } }));
+    expect(r.ok).toBe(false);
+    expect(r.errors.join(' ')).toContain('do not contain point');
+  });
+
+  it('rejects bounds that miss the far end of the line', () => {
+    const r = check(line({ shapeBounds: { xMin: -20, xMax: 100, yMin: -220, yMax: 20 } }));
+    expect(r.ok).toBe(false);
+  });
+
+  // These two build the bytes by hand: the writer refuses such indices, so only a
+  // hand-made file can show that the oracle notices them on its own.
+  const bitsToBytes = (bits: string): number[] => {
+    const padded = bits.padEnd(Math.ceil(bits.length / 8) * 8, '0');
+    return padded.match(/.{8}/g)!.map((b) => parseInt(b, 2));
+  };
+  /** A whole FWS file whose only definition is the given DefineShape3 payload. */
+  const handBuilt = (payload: number[]): Uint8Array => {
+    const tag = [(32 << 6 | 0x3f) & 0xff, (32 << 6 | 0x3f) >> 8, payload.length & 0xff, (payload.length >> 8) & 0xff, 0, 0, ...payload];
+    const body = [0x00, 0x00, 0x18, 0x01, 0x00, ...tag, 0x40, 0x00, 0x00, 0x00];
+    const total = 8 + body.length;
+    return new Uint8Array([0x46, 0x57, 0x53, 6, total & 0xff, (total >> 8) & 0xff, 0, 0, ...body]);
+  };
+  // RECT with 5-bit fields: xMin -10, xMax 11, yMin -10, yMax 10 (a 20-twip stroke from (0,0) to (1,0)).
+  const rect = bitsToBytes('00101' + '10110' + '01011' + '10110' + '01010');
+  const oneLine = [0, 1, 20, 0, 1, 2, 3, 255]; // 0 fill styles; 1 line style: width 20, RGBA
+  const header = [1, 0, ...rect, ...oneLine];
+  // moveTo with 1-bit fields (0, 0), then a straight edge of (1, 0), then End.
+  const edge = '1' + '1' + '0000' + '1' + '01' + '00';
+  const end = '000000';
+
+  it('accepts the hand-built baseline (so the two rejections below are about the index alone)', () => {
+    // numFillBits 0, numLineBits 2; styleChange: moveTo + lineStyle, index 1
+    const bytes = handBuilt([...header, ...bitsToBytes('0000' + '0010' + '0' + '0' + '1' + '0' + '0' + '1' + '00001' + '0' + '0' + '01' + edge + end)]);
+    expect(parseSwfStructure(bytes).errors).toEqual([]);
+  });
+
+  it('rejects a line style index that does not exist', () => {
+    // the same file with index 3 in the 2-bit field, but only 1 line style declared
+    const bytes = handBuilt([...header, ...bitsToBytes('0000' + '0010' + '0' + '0' + '1' + '0' + '0' + '1' + '00001' + '0' + '0' + '11' + edge + end)]);
+    const r = parseSwfStructure(bytes);
+    expect(r.ok).toBe(false);
+    expect(r.errors.join(' ')).toContain('LineStyle index 3 but the shape has 1 line style(s)');
+  });
+
+  it('rejects a fill style index that does not exist', () => {
+    // numFillBits 1, numLineBits 2; fillStyle1 = 1 with 0 fill styles declared
+    const bytes = handBuilt([...header, ...bitsToBytes('0001' + '0010' + '0' + '0' + '1' + '1' + '0' + '1' + '00001' + '0' + '0' + '1' + '01' + edge + end)]);
+    const r = parseSwfStructure(bytes);
+    expect(r.ok).toBe(false);
+    expect(r.errors.join(' ')).toContain('FillStyle1 index 1 but the shape has 0 fill style(s)');
+  });
+
+  it('measures a curve end from the CONTROL point: bounds that stop short of it are rejected', () => {
+    const curve = (xMax: number): SwfMovie => ({
+      ...line(),
+      tags: [
+        {
+          tagType: 32,
+          shapeId: 1,
+          shapeBounds: { xMin: -10, xMax, yMin: -10, yMax: 110 },
+          fillStyles: [],
+          lineStyles: [{ width: 20, color: { r: 0, g: 0, b: 0, a: 255 } }],
+          records: [
+            { type: 'styleChange', moveTo: { x: 0, y: 0 }, lineStyle: 1 },
+            // end = control (100) + anchor (100) = x 200, not 100
+            { type: 'curvedEdge', controlDeltaX: 100, controlDeltaY: 50, anchorDeltaX: 100, anchorDeltaY: 50 },
+            { type: 'end' },
+          ],
+        },
+        { tagType: 1 },
+      ],
+    });
+    expect(check(curve(210)).errors).toEqual([]);
+    const r = check(curve(150)); // would contain x = 100 (anchor alone) but not the true end x = 200
+    expect(r.ok).toBe(false);
+    expect(r.errors.join(' ')).toContain('do not contain point (200,100)');
+  });
+
+  it('accepts a stroked curve whose control point lies outside the bounds', () => {
+    const r = check({
+      ...line(),
+      tags: [
+        {
+          tagType: 32,
+          shapeId: 1,
+          shapeBounds: { xMin: -10, xMax: 210, yMin: -10, yMax: 110 },
+          fillStyles: [],
+          lineStyles: [{ width: 20, color: { r: 0, g: 0, b: 0, a: 255 } }],
+          records: [
+            { type: 'styleChange', moveTo: { x: 0, y: 0 }, lineStyle: 1 },
+            // control at (100, -300): far outside, but the curve itself stays within y <= 0 .. 100
+            { type: 'curvedEdge', controlDeltaX: 100, controlDeltaY: -300, anchorDeltaX: 100, anchorDeltaY: 400 },
+            { type: 'end' },
+          ],
+        },
+        { tagType: 1 },
+      ],
+    });
+    // The end point (200, 100) is inside; the control point is deliberately not checked.
+    expect(r.errors).toEqual([]);
   });
 });

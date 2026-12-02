@@ -112,5 +112,5 @@ export function curvedShapeHalfExtent(shape: CircleShape | RingShape): number {
 }
 
 export function isCurvedShape(shape: ShapeSpec): shape is CircleShape | RingShape {
-  return shape.type !== 'rect';
+  return shape.type === 'circle' || shape.type === 'ring';
 }

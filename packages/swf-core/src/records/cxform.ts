@@ -35,6 +35,12 @@ export function encodeCxFormWithAlpha(cx: ColorTransform, w: BitWriter): void {
   if (hasAdd) terms.push(addR, addG, addB, addA);
 
   const nbits = terms.length > 0 ? minSignedBits(terms) : 1;
+  // The width is stored in 4 bits, so terms are limited to 15 signed bits [-16384, 16383].
+  // A wider value used to be written as width 0, which reads back as a multiplier of 0
+  // (fully transparent). Refuse it instead.
+  if (nbits > 15) {
+    throw new RangeError(`CXFORM term ${Math.max(...terms.map(Math.abs))} needs ${nbits} bits; the format allows 15`);
+  }
 
   w.writeUB(hasAdd ? 1 : 0, 1);
   w.writeUB(hasMult ? 1 : 0, 1);

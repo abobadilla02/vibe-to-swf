@@ -2,6 +2,7 @@ import { Ajv, type ErrorObject } from 'ajv';
 import type { Diagnostic } from '@vts/swf-core';
 import type { SceneSpec } from '../schema/types.js';
 import { SCENE_LIMITS, SCENE_VOCABULARY } from '../schema/vocabulary.js';
+import { lineDiagnostics, trackDiagnostics } from './validate-track.js';
 
 const ajv = new Ajv({ allErrors: true, strict: false });
 
@@ -106,27 +107,31 @@ const scatterParams = {
  */
 const strict = <T extends object>(schema: T) => ({ ...schema, additionalProperties: false });
 
-const fill = { type: 'string', pattern: '^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$' };
+const color = { type: 'string', pattern: '^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$' };
 
-/** One shape type: its own property list, so e.g. a rect cannot carry a `radius`. */
+/**
+ * One shape type: its own property list, so e.g. a rect cannot carry a `radius`, and a
+ * line cannot carry a `fill`. Filled shapes require `fill`; a line requires `stroke`.
+ */
 const shapeVariant = (type: string, props: Record<string, object>, required: string[]) => ({
   if: { properties: { type: { const: type } }, required: ['type'] },
   then: strict({
-    required,
-    properties: { type: { type: 'string' }, fill, ...props },
+    required: ['type', ...required],
+    properties: { type: { type: 'string' }, ...props },
   }),
 });
 
+const lineCoordinate = { type: 'number', minimum: -MAX_SHAPE_DIMENSION_PT, maximum: MAX_SHAPE_DIMENSION_PT };
+
 const shapeSchema = {
   type: 'object',
-  required: ['type', 'fill'],
+  required: ['type'],
   properties: {
     type: { type: 'string', enum: [...SCENE_VOCABULARY.shapes] },
-    fill,
   },
   allOf: [
-    shapeVariant('rect', { width: shapeLength, height: shapeLength }, ['width', 'height']),
-    shapeVariant('circle', { radius: shapeLength }, ['radius']),
+    shapeVariant('rect', { width: shapeLength, height: shapeLength, fill: color }, ['width', 'height', 'fill']),
+    shapeVariant('circle', { radius: shapeLength, fill: color }, ['radius', 'fill']),
     shapeVariant(
       'ring',
       {
@@ -134,10 +139,59 @@ const shapeSchema = {
         innerRadius: shapeLength,
         startAngle: number,
         sweep: { type: 'number', exclusiveMinimum: 0, maximum: 360 },
+        fill: color,
       },
-      ['outerRadius', 'innerRadius'],
+      ['outerRadius', 'innerRadius', 'fill'],
+    ),
+    shapeVariant(
+      'line',
+      {
+        x2: lineCoordinate,
+        y2: lineCoordinate,
+        width: { type: 'number', minimum: SCENE_LIMITS.minLineWidthPt, maximum: SCENE_LIMITS.maxLineWidthPt },
+        stroke: color,
+      },
+      ['x2', 'y2', 'width', 'stroke'],
     ),
   ],
+};
+
+// ─── Keyframe tracks ─────────────────────────────────────────────────────────
+
+const keyframe = strict({
+  type: 'object',
+  required: ['frame', 'value'],
+  properties: {
+    frame: { type: 'integer', minimum: 0 },
+    value: number,
+    easing: { type: 'string', enum: [...SCENE_VOCABULARY.trackEasings] },
+  },
+});
+
+const track = { type: 'array', minItems: 1, maxItems: SCENE_LIMITS.maxKeyframes, items: keyframe };
+
+const trackElement = strict({
+  type: 'object',
+  properties: {
+    ...Object.fromEntries(SCENE_VOCABULARY.trackProperties.map((p) => [p, track])),
+    parent: strict({
+      type: 'object',
+      required: ['layer'],
+      properties: {
+        layer: { type: 'string', minLength: 1 },
+        element: { type: 'integer', minimum: 0 },
+      },
+    }),
+    attach: strict({ type: 'object', properties: { x: number, y: number } }),
+  },
+});
+
+const trackParams = {
+  type: 'object',
+  required: ['elements'],
+  properties: {
+    elements: { type: 'array', minItems: 1, maxItems: SCENE_LIMITS.maxTrackElements, items: trackElement },
+  },
 };
 
 const forGenerator = (generator: string, params: object) => ({
@@ -184,6 +238,7 @@ const SCENE_SPEC_SCHEMA = strict({
           forGenerator('particle-stream', particleStreamParams),
           forGenerator('wave', waveParams),
           forGenerator('scatter', scatterParams),
+          forGenerator('track', trackParams),
         ],
       }),
     },
@@ -246,10 +301,14 @@ function semanticDiagnostics(spec: SceneSpec): Diagnostic[] {
       ));
     }
 
-    const params = layer.params as unknown as { count?: number; cols?: number; rows?: number };
+    diags.push(...lineDiagnostics(layer, i));
+
+    const params = layer.params as unknown as { count?: number; cols?: number; rows?: number; elements?: unknown[] };
     const elements = layer.generator === 'grid'
       ? (params.cols ?? 0) * (params.rows ?? 0)
-      : (params.count ?? 0);
+      : layer.generator === 'track'
+        ? (params.elements?.length ?? 0)
+        : (params.count ?? 0);
     if (elements > MAX_ELEMENTS_PER_LAYER) {
       diags.push(error(
         'TOO_MANY_ELEMENTS',
@@ -259,6 +318,8 @@ function semanticDiagnostics(spec: SceneSpec): Diagnostic[] {
     }
     placements += elements * spec.frameCount;
   });
+
+  diags.push(...trackDiagnostics(spec, ids));
 
   if (placements > MAX_TOTAL_PLACEMENTS) {
     diags.push(error(

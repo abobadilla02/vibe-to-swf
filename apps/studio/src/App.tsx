@@ -191,7 +191,8 @@ export function App({ config }: { config: RuntimeConfig }) {
       <div className={state.status === 'error' ? 'status status-error' : 'status'} role="status" aria-live="polite" aria-atomic="true">
         {statusMessage(state)}
       </div>
-      <div className="status" role="status" aria-live="polite" aria-atomic="true">
+      {/* Always in the DOM so screen readers hear the first message; only drawn when it has one. */}
+      <div className={flash === null ? 'visually-hidden' : 'status'} role="status" aria-live="polite" aria-atomic="true">
         {flash}
       </div>
       {fallback !== null && <CopyFallback title={fallback.title} text={fallback.text} onClose={() => setFallback(null)} />}

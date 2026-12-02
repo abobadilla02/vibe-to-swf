@@ -590,3 +590,53 @@ the video. A rig with named poses and fight choreography are explicitly left out
 Nothing is built. Ruffle's stroke rendering (caps, thin lines, scaling) is assumed in the design and
 is the first thing task 2 checks. Whether an outside assistant can write usable keyframe geometry
 is unknown until task 6.
+
+---
+## Phase 15: scene-keyframes task 1, schema and validation (2026-11-22)
+Added the `line` shape, the `track` generator with keyframes and parent attachment to the schema,
+the vocabulary and the validator, with JSON Pointer diagnostics for each rule (frame range and
+order, scale mixing, parent unknown or later or not a track, depth, non-uniform parent scale). The
+old 1200-frame limit became 1800. All 125 earlier scene tests and the four legacy golden hashes passed
+unchanged, and 50 new tests were added, including a mutation property (random edits to a valid spec
+never throw, and every diagnostic path points into the document).
+Because passing tests can be vacuous, four deliberate validator breakages (equal frames allowed, depth
+off by one, a parent at the same index, scale mixing unchecked) were each caught by exactly one test.
+The vocabulary-versus-prompt test forced the prompt text to be written in this task, not a later one.
+Until tasks 2 and 3, `compile()` refuses lines and tracks with `FEATURE_NOT_READY`.
+### Not verified
+Nothing here draws anything: no line or track has been compiled to bytes or seen in Ruffle, which is
+the gate. One full `npm run check` timed out after 15 minutes at the start of the scene tests and did
+not recur in 50 repeated runs, a later full check (10 s) or the e2e (78/78); its cause is unknown.
+
+---
+## Phase 16: the prompt taught a feature the compiler refused (2026-11-22)
+On the keyframes branch, the owner's assistant used the `track` generator exactly as the prompt kit
+described it, and the compiler answered `FEATURE_NOT_READY`. The fix request then asked the assistant
+to repair something it had done correctly. The cause was mine: task 1 added `track` to the vocabulary,
+and the vocabulary test made the prompt describe every vocabulary word, including one that could not
+compile yet. Added `REQ-KEY-043` and `COMPILABLE_GENERATORS`: the prompt now advertises only what
+compiles, a test forbids `track`, `parent`, `attach` and keyframes in the kit while track is held back,
+and the refusal message now names the generators to use instead.
+### Not verified
+No assistant has been run against the corrected kit.
+
+---
+## Phase 17: scene-keyframes tasks 2 and 3, strokes and keyframes (2026-11-22)
+Lines now compile to stroke-only DefineShape3 shapes, and the oracle independently checks line
+styles, style indices and shape bounds. The Studio e2e measures how Ruffle actually draws a stroke
+rather than assuming: right thickness, 0.5 pt still visible, caps on the ends, rotation about the
+start point, and thickness that scales with the shape. The `track` generator compiles, so keyframed
+scenes work and the prompt kit teaches them; `parent` still waits for task 4 and is neither taught
+nor compiled. A requested length is now honoured for track scenes (REQ-PRM-011 revised), which
+answers the owner's one-minute request that came back as ten seconds.
+Keyframes let a spec set any position, scale or opacity directly, so the range of every field was
+tested. That found three bugs that predate this work: an opacity of 64 or more drew the element
+invisible, MATRIX values past 31 bits were truncated, and the bit reader sign-extended 31-bit
+negatives wrongly. The encoders now throw instead of truncating, `compile()` reports
+`TRANSFORM_OUT_OF_RANGE` before they run, and opacity is clamped. Two steering rules (21, 22) record
+the lessons. The demos' golden hashes are unchanged. Every new test was checked by deliberately
+breaking the code it covers; a bounds check and a curve-end calculation in the oracle first survived
+that, and got new tests.
+### Not verified
+No assistant has been run against the kit that teaches `track`. Rendering was checked in Ruffle only.
+Byte output changed for specs whose opacity leaves 0..1 (REQ-KEY-052).

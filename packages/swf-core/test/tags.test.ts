@@ -252,6 +252,75 @@ describe('encodeDefineShape / decodeDefineShape', () => {
     expect(diags.some((d) => d.code === 'OPEN_PATH')).toBe(true);
   });
 
+  describe('stroke-only shapes (scene-keyframes REQ-KEY-003)', () => {
+    const stroke: DefineShapeTag = {
+      tagType: 32,
+      shapeId: 7,
+      shapeBounds: { xMin: -30, xMax: 130, yMin: -30, yMax: 430 },
+      fillStyles: [],
+      lineStyles: [{ width: 60, color: { r: 10, g: 20, b: 30, a: 200 } }],
+      records: [
+        { type: 'styleChange', moveTo: { x: 0, y: 0 }, lineStyle: 1 },
+        { type: 'straightEdge', deltaX: 100, deltaY: 400 },
+        { type: 'end' },
+      ],
+    };
+
+    it('an open path with no fill is not reported as open', () => {
+      const diags = encodeDefineShape(stroke, new BitWriter(), 0);
+      expect(diags).toEqual([]);
+    });
+
+    it('an open path that has a fill still is', () => {
+      const filledOpen: DefineShapeTag = {
+        ...stroke,
+        fillStyles: [{ type: 0x00, color: { r: 0, g: 0, b: 0, a: 255 } }],
+        records: [
+          { type: 'styleChange', moveTo: { x: 0, y: 0 }, lineStyle: 1, fillStyle1: 1 },
+          { type: 'straightEdge', deltaX: 100, deltaY: 400 },
+          { type: 'end' },
+        ],
+      };
+      expect(encodeDefineShape(filledOpen, new BitWriter(), 0).some((d) => d.code === 'OPEN_PATH')).toBe(true);
+    });
+
+    it('a fill that was switched off before the path ends does not warn, one still active does', () => {
+      const switchedOff: DefineShapeTag = {
+        ...stroke,
+        records: [
+          { type: 'styleChange', moveTo: { x: 0, y: 0 }, fillStyle1: 0, lineStyle: 1 },
+          { type: 'straightEdge', deltaX: 5, deltaY: 5 },
+          { type: 'end' },
+        ],
+      };
+      expect(encodeDefineShape(switchedOff, new BitWriter(), 0)).toEqual([]);
+    });
+
+    it('refuses a style index larger than the number of styles instead of truncating it', () => {
+      const badLine: DefineShapeTag = {
+        ...stroke,
+        records: [{ type: 'styleChange', moveTo: { x: 0, y: 0 }, lineStyle: 2 }, { type: 'end' }],
+      };
+      expect(() => encodeDefineShape(badLine, new BitWriter(), 0)).toThrow(/lineStyle index 2/);
+      const badFill: DefineShapeTag = {
+        ...stroke,
+        records: [{ type: 'styleChange', moveTo: { x: 0, y: 0 }, fillStyle1: 1 }, { type: 'end' }],
+      };
+      expect(() => encodeDefineShape(badFill, new BitWriter(), 0)).toThrow(/fillStyle1 index 1/);
+    });
+
+    it('round-trips the line style (width, RGBA) and the style index', () => {
+      const w = new BitWriter();
+      encodeDefineShape(stroke, w, 0);
+      const r = new BitReader(w.getBytes());
+      const { payloadLength } = decodeTagHeader(r);
+      const back = decodeDefineShape(r, payloadLength);
+      expect(back.lineStyles).toEqual(stroke.lineStyles);
+      expect(back.fillStyles).toEqual([]);
+      expect(back.records).toEqual(stroke.records);
+    });
+  });
+
   it('round-trips a shape with a curved edge', () => {
     const curvedShape: DefineShapeTag = {
       tagType: 32,

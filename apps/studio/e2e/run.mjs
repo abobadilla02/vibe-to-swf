@@ -183,6 +183,37 @@ const stageColor = (page, png) =>
   }, png.toString('base64'));
 const near = (rgb, want, tolerance = 4) => rgb.every((v, i) => Math.abs(v - want[i]) <= tolerance);
 
+/**
+ * Bounding box and count of the pixels near `want` in a screenshot. Used to measure what
+ * Ruffle actually drew: a stroke's width, whether its ends have caps, how it rotates and scales.
+ */
+const colorBox = (page, png, want, tolerance = 40) =>
+  page.evaluate(async (b64, target, tol) => {
+    const img = new Image();
+    img.src = `data:image/png;base64,${b64}`;
+    await img.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = img.width;
+    canvas.height = img.height;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(img, 0, 0);
+    const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    let minX = Infinity, minY = Infinity, maxX = -1, maxY = -1, count = 0;
+    for (let y = 0; y < canvas.height; y++) {
+      for (let x = 0; x < canvas.width; x++) {
+        const i = (y * canvas.width + x) * 4;
+        if (Math.abs(data[i] - target[0]) <= tol && Math.abs(data[i + 1] - target[1]) <= tol && Math.abs(data[i + 2] - target[2]) <= tol) {
+          count++;
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+        }
+      }
+    }
+    return count === 0 ? { count: 0, width: 0, height: 0 } : { count, width: maxX - minX + 1, height: maxY - minY + 1, minX, minY, maxX, maxY };
+  }, png.toString('base64'), want, tolerance);
+
 const greenStats = (page, png) =>
   page.evaluate(async (b64) => {
     const img = new Image();
@@ -574,6 +605,125 @@ try {
   await withBackend.waitForSelector('#prompt');
   check('with a backend, Generate is primary and the kit is secondary', (await classOf(withBackend, 'Generate')) === 'primary' && (await classOf(withBackend, 'Copy prompt kit')) === 'secondary');
   await withBackend.close();
+
+  // ── 9d. Strokes as Ruffle draws them (scene-keyframes REQ-KEY-003) ─────────
+  console.log('\nStrokes in Ruffle');
+  const strokeScene = (lines) => ({
+    version: '1.0',
+    seed: 1,
+    canvas: { width: 300, height: 300 },
+    background: '#101018',
+    frameRate: 24,
+    frameCount: 2,
+    layers: lines.map((l, i) => ({
+      id: `l${i}`,
+      generator: 'grid',
+      params: {
+        cols: 1,
+        rows: 1,
+        spacingX: 1,
+        spacingY: 1,
+        offsetX: l.at[0],
+        offsetY: l.at[1],
+        ...(l.rotate === undefined && l.scale === undefined
+          ? {}
+          : {
+              animate: [
+                ...(l.rotate === undefined ? [] : [{ property: 'rotate', from: l.rotate, to: l.rotate, easing: 'linear' }]),
+                ...(l.scale === undefined ? [] : [{ property: 'scale', from: l.scale, to: l.scale, easing: 'linear' }]),
+              ],
+            }),
+      },
+      shape: { type: 'line', x2: l.to[0], y2: l.to[1], width: l.width, stroke: l.color },
+    })),
+  });
+  const measure = async (p, spec) => {
+    await setTextarea(p, 'textarea.editor', JSON.stringify(spec));
+    await click(p, 'Compile spec');
+    await waitStatus(p, /^Ready:/);
+    await sleep(1000);
+    return previewShot(p);
+  };
+  const CYAN = [0, 255, 255];
+  const ORANGE = [255, 136, 0];
+  const strokes = await openNoConfig();
+
+  // A thin cyan reference of known length gives the on-screen scale (pixels per point).
+  const reference = { at: [50, 30], to: [200, 0], width: 2, color: '#00ffff' };
+  const scene1 = strokeScene([reference, { at: [50, 150], to: [200, 0], width: 20, color: '#ff8800' }]);
+  const strokeShot = await measure(strokes, scene1);
+  const ref1 = await colorBox(strokes, strokeShot, CYAN);
+  const px = ref1.width / 202; // 200 long, plus a 2 wide cap if there is one: close enough for a ratio
+  const orange1 = await colorBox(strokes, strokeShot, ORANGE);
+  console.log(`  [info] scale ${px.toFixed(3)} px/pt; thick line box ${orange1.width} x ${orange1.height} px; reference ${ref1.width} x ${ref1.height}`);
+  check('the stroke is drawn in its colour', orange1.count > 200, JSON.stringify(orange1));
+  check('a 20 pt stroke is about 20 pt thick on screen', Math.abs(orange1.height - 20 * px) <= 0.15 * 20 * px + 2, `${orange1.height} px vs ${(20 * px).toFixed(1)}`);
+  const capped = orange1.width > 200 * px + 10 * px; // butt ends would measure the bare 200 pt
+  console.log(`  [info] line ends: ${capped ? 'extended past the end points (round or square caps)' : 'cut flat at the end points (butt caps)'}`);
+  check('the stroke is as long as its end points say, plus the caps Ruffle draws', Math.abs(orange1.width - (capped ? 220 : 200) * px) <= 0.1 * 200 * px, `${orange1.width} px`);
+  await strokes.screenshot({ path: join(out, 'strokes-thick.png') });
+
+  // Thin: half a point is still visible, not dropped as a hairline.
+  const thin = await measure(strokes, strokeScene([reference, { at: [50, 150], to: [200, 0], width: 0.5, color: '#ff8800' }]));
+  const orangeThin = await colorBox(strokes, thin, ORANGE, 120);
+  console.log(`  [info] 0.5 pt stroke: ${orangeThin.count} pixels, box ${orangeThin.width} x ${orangeThin.height}`);
+  check('a 0.5 pt stroke is still drawn', orangeThin.count > 20 && orangeThin.width > 150 * px, JSON.stringify(orangeThin));
+
+  // Rotation turns a horizontal line vertical, about its start point.
+  const rotated = await measure(strokes, strokeScene([reference, { at: [150, 50], to: [0, 0.0001].map((v, i) => (i === 0 ? 200 : v)), width: 8, color: '#ff8800', rotate: 90 }]));
+  const orangeRot = await colorBox(strokes, rotated, ORANGE);
+  console.log(`  [info] rotated 90 degrees: box ${orangeRot.width} x ${orangeRot.height} at (${orangeRot.minX}, ${orangeRot.minY})`);
+  check('rotating by 90 degrees makes a horizontal line vertical', orangeRot.height > 150 * px && orangeRot.width < 40 * px, JSON.stringify(orangeRot));
+  const refRot = await colorBox(strokes, rotated, CYAN);
+  const pivotBelow = orangeRot.minY >= refRot.minY; // the start is at the top (y = 50), the line goes DOWN
+  check('it turns clockwise about its start: the line hangs down from the start', pivotBelow && orangeRot.minX > 0, JSON.stringify({ orangeRot, refRot }));
+
+  // Scaling: does the stroke scale with the instance (a 2x scale doubles length and thickness)?
+  const scaled = await measure(strokes, strokeScene([reference, { at: [50, 150], to: [100, 0], width: 10, color: '#ff8800', scale: 2 }]));
+  const orangeScaled = await colorBox(strokes, scaled, ORANGE);
+  console.log(`  [info] scale 2: box ${orangeScaled.width} x ${orangeScaled.height} (length 100, width 10 before scaling)`);
+  check('scaling doubles the length', Math.abs(orangeScaled.width - 200 * px) <= 0.2 * 200 * px, `${orangeScaled.width}`);
+  const thicknessScales = Math.abs(orangeScaled.height - 20 * px) <= 0.2 * 20 * px + 2;
+  console.log(`  [info] stroke thickness ${thicknessScales ? 'scales with the instance' : 'stays fixed when the instance is scaled'}`);
+  check('the stroke thickness follows one of the two known behaviours', thicknessScales || Math.abs(orangeScaled.height - 10 * px) <= 0.25 * 10 * px + 2, `${orangeScaled.height}`);
+  // A track scene: one orange stick slides left to right and back over 48 frames (2 s at 24 fps).
+  const slide = {
+    version: '1.0',
+    seed: 1,
+    canvas: { width: 300, height: 300 },
+    background: '#101018',
+    frameRate: 24,
+    frameCount: 48,
+    layers: [
+      {
+        id: 'stick',
+        generator: 'track',
+        params: {
+          elements: [
+            {
+              x: [{ frame: 0, value: 30 }, { frame: 24, value: 250, easing: 'easeInOut' }, { frame: 47, value: 30 }],
+              y: [{ frame: 0, value: 100 }],
+              rotate: [{ frame: 0, value: 0 }, { frame: 24, value: 45 }, { frame: 47, value: 0 }],
+            },
+          ],
+        },
+        shape: { type: 'line', x2: 0, y2: 100, width: 10, stroke: '#ff8800' },
+      },
+    ],
+  };
+  await setTextarea(strokes, 'textarea.editor', JSON.stringify(slide));
+  await click(strokes, 'Compile spec');
+  await waitStatus(strokes, /^Ready:/);
+  const positions = [];
+  for (let i = 0; i < 6; i++) {
+    await sleep(300);
+    positions.push((await colorBox(strokes, await previewShot(strokes), ORANGE)).minX);
+  }
+  console.log(`  [info] track scene, stick left edge over ~1.8 s: ${positions.join(', ')} px`);
+  check('a track scene compiles and Ruffle draws it', positions.every((x) => x !== undefined && x >= 0), positions.join(','));
+  check('the keyframed element moves across the stage', Math.max(...positions) - Math.min(...positions) > 60 * px, positions.join(','));
+  await strokes.screenshot({ path: join(out, 'track-slide.png') });
+  await strokes.close();
 
   // ── 10. Reduced motion starts paused ───────────────────────────────────────
   console.log('\nReduced motion');

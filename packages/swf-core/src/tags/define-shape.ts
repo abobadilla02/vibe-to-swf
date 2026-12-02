@@ -242,10 +242,19 @@ function validateClosedPaths(
   let startX = 0;
   let startY = 0;
   let inPath = false;
+  // An open path only matters when something would be filled: a stroke-only path (a line)
+  // is open by design. Style indices persist until changed, as in the format itself.
+  let fill0 = 0;
+  let fill1 = 0;
+  const filled = (): boolean => fill0 > 0 || fill1 > 0;
 
   for (const rec of records) {
+    if (rec.type === 'styleChange') {
+      if (rec.fillStyle0 !== undefined) fill0 = rec.fillStyle0;
+      if (rec.fillStyle1 !== undefined) fill1 = rec.fillStyle1;
+    }
     if (rec.type === 'styleChange' && rec.moveTo !== undefined) {
-      if (inPath && (curX !== startX || curY !== startY)) {
+      if (inPath && filled() && (curX !== startX || curY !== startY)) {
         diags.push({
           severity: 'warning',
           code: 'OPEN_PATH',
@@ -268,7 +277,7 @@ function validateClosedPaths(
       curX += rec.controlDeltaX + rec.anchorDeltaX;
       curY += rec.controlDeltaY + rec.anchorDeltaY;
     } else if (rec.type === 'end') {
-      if (inPath && (curX !== startX || curY !== startY)) {
+      if (inPath && filled() && (curX !== startX || curY !== startY)) {
         diags.push({
           severity: 'warning',
           code: 'OPEN_PATH',
@@ -314,6 +323,25 @@ export function encodeDefineShape(
   w.writeUI8(tag.lineStyles.length);
   for (const ls of tag.lineStyles) {
     encodeLineStyle(ls, w);
+  }
+
+  // A style index larger than its style count cannot be represented: the field is only as wide as
+  // the count needs, so the value would be silently truncated. Refuse, like an oversized edge delta.
+  // (Records that bring new style arrays change the counts; this encoder does not emit those.)
+  if (!tag.records.some((r) => r.type === 'styleChange' && r.newStyles !== undefined)) {
+    for (const rec of tag.records) {
+      if (rec.type !== 'styleChange') continue;
+      const checks: Array<[string, number | undefined, number]> = [
+        ['fillStyle0', rec.fillStyle0, tag.fillStyles.length],
+        ['fillStyle1', rec.fillStyle1, tag.fillStyles.length],
+        ['lineStyle', rec.lineStyle, tag.lineStyles.length],
+      ];
+      for (const [name, index, count] of checks) {
+        if (index !== undefined && index > count) {
+          throw new RangeError(`${name} index ${index} but the shape has only ${count} such style(s)`);
+        }
+      }
+    }
   }
 
   // NumFillBits and NumLineBits (4 bits each, packed into one byte)

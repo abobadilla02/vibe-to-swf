@@ -17,6 +17,7 @@ import {
   DEFAULT_CURVE_TOLERANCE_PT,
 } from '../geometry/outline.js';
 import type { InstanceSpec, LayerIR, ShapeEntry, ShapeLibrary } from '../ir.js';
+import type { LineShape } from '../schema/types.js';
 import { ptToTwips } from './quantize.js';
 import { contoursToRecords } from './shape-records.js';
 
@@ -104,6 +105,9 @@ function makeDefineShape(entry: ShapeEntry): DefineShapeTag {
     };
   }
 
+  if (shape.type === 'line') {
+    return makeDefineLine(entry, shape);
+  }
   // circle / ring: centered on the origin
   const records = contoursToRecords(curvedShapeContours(shape, DEFAULT_CURVE_TOLERANCE_PT));
   const half = ptToTwips(curvedShapeHalfExtent(shape));
@@ -113,6 +117,40 @@ function makeDefineShape(entry: ShapeEntry): DefineShapeTag {
     shapeBounds: { xMin: -half, xMax: half, yMin: -half, yMax: half },
     fillStyles: [fill],
     lineStyles: [],
+    records,
+  };
+}
+
+/**
+ * A stroked line: one line style, no fill, one straight edge from the origin.
+ *
+ * The end point is quantized to absolute twips first and the edge delta taken from it, like
+ * every other shape. The width is at least 1 twip so a thin stroke never becomes a zero-width
+ * hairline by rounding. Bounds contain both endpoints expanded by half the stroke width,
+ * rounded outward, because the stroke extends past its centre line.
+ */
+function makeDefineLine(entry: ShapeEntry, shape: LineShape): DefineShapeTag {
+  const x2 = ptToTwips(shape.x2);
+  const y2 = ptToTwips(shape.y2);
+  const width = Math.max(1, ptToTwips(shape.width));
+  const half = Math.ceil(width / 2);
+  const records: ShapeRecord[] = [
+    { type: 'styleChange', moveTo: { x: 0, y: 0 }, lineStyle: 1 },
+    { type: 'straightEdge', deltaX: x2, deltaY: y2 },
+    { type: 'end' },
+  ];
+  return {
+    tagType: 32,
+    shapeId: entry.characterId,
+    shapeBounds: {
+      xMin: Math.min(0, x2) - half,
+      xMax: Math.max(0, x2) + half,
+      yMin: Math.min(0, y2) - half,
+      yMax: Math.max(0, y2) + half,
+    },
+    fillStyles: [],
+    // For a line, the entry's colour is the stroke colour.
+    lineStyles: [{ width, color: entry.fillRgba }],
     records,
   };
 }
@@ -145,6 +183,8 @@ export function instanceMatrix(inst: InstanceSpec): Matrix {
   return matrix;
 }
 
+const clamp01 = (v: number): number => Math.min(1, Math.max(0, v));
+
 function makeDefineSprite(layer: LayerIR): DefineSpriteTag {
   const { frames, shapeEntry, spriteId } = layer;
   const frameCount = frames.length;
@@ -171,9 +211,13 @@ function makeDefineSprite(layer: LayerIR): DefineSpriteTag {
       // A color transform persists on the display object until replaced. So we
       // must also emit one when alpha returns to 1, or the previous (<1) alpha
       // would stick.
-      const prevAlpha = f > 0 ? (frames[f - 1]![e]?.alpha ?? 1) : 1;
-      if (inst.alpha < 1 || prevAlpha < 1) {
-        po2.colorTransform = { multA: Math.round(inst.alpha * 256) };
+      //
+      // Opacity means 0..1. It is clamped here, where it becomes the alpha multiplier: a value of
+      // 64 or more used to overflow the colour transform and draw the element fully transparent.
+      const alpha = clamp01(inst.alpha);
+      const prevAlpha = f > 0 ? clamp01(frames[f - 1]![e]?.alpha ?? 1) : 1;
+      if (alpha < 1 || prevAlpha < 1) {
+        po2.colorTransform = { multA: Math.round(alpha * 256) };
       }
 
       innerTags.push(po2);

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BitReader, BitWriter } from '../src/bits.js';
 import { decodeMatrix, encodeMatrix } from '../src/records/matrix.js';
+import { decodeCxFormWithAlpha, encodeCxFormWithAlpha } from '../src/records/cxform.js';
 import { decodeRect, encodeRect } from '../src/records/rect.js';
 import { mulberry32 } from '../src/rng.js';
 import type { Matrix, Rect } from '../src/types.js';
@@ -161,5 +162,37 @@ describe('mulberry32', () => {
     const valuesA = Array.from({ length: 10 }, () => a());
     const valuesB = Array.from({ length: 10 }, () => b());
     expect(valuesA).not.toEqual(valuesB);
+  });
+});
+
+// Found while building scene-keyframes task 3: both encoders used to truncate silently.
+describe('field width limits: refuse rather than corrupt', () => {
+  const roundtripMatrix = (m: Parameters<typeof encodeMatrix>[0]) => {
+    const w = new BitWriter();
+    encodeMatrix(m, w);
+    return decodeMatrix(new BitReader(w.getBytes()));
+  };
+
+  it('keeps the largest representable translate and refuses the next one', () => {
+    expect(roundtripMatrix({ translateX: 2 ** 30 - 1, translateY: -(2 ** 30) })).toEqual({ translateX: 2 ** 30 - 1, translateY: -(2 ** 30) });
+    expect(() => roundtripMatrix({ translateX: 2 ** 30, translateY: 0 })).toThrow(RangeError);
+  });
+
+  it('keeps a scale just under 16384 and refuses 16384 (16.16 fixed point in 31 bits)', () => {
+    expect(roundtripMatrix({ scaleX: 16383.5, scaleY: -16384, translateX: 0, translateY: 0 })).toMatchObject({ scaleX: 16383.5, scaleY: -16384 });
+    expect(() => roundtripMatrix({ scaleX: 16384, scaleY: 1, translateX: 0, translateY: 0 })).toThrow(RangeError);
+    expect(() => roundtripMatrix({ scaleX: 40000, scaleY: 1, translateX: 0, translateY: 0 })).toThrow(RangeError);
+  });
+
+  it('refuses an out-of-range rotate/skew term', () => {
+    expect(() => roundtripMatrix({ rotateSkew0: 20000, rotateSkew1: 0, translateX: 0, translateY: 0 })).toThrow(RangeError);
+  });
+
+  it('a colour-transform term of 16383 round-trips and 16384 is refused (it used to read back as 0)', () => {
+    const w = new BitWriter();
+    encodeCxFormWithAlpha({ multA: 16383 }, w);
+    expect(decodeCxFormWithAlpha(new BitReader(w.getBytes())).multA).toBe(16383);
+    expect(() => encodeCxFormWithAlpha({ multA: 16384 }, new BitWriter())).toThrow(RangeError);
+    expect(() => encodeCxFormWithAlpha({ multA: -16385 }, new BitWriter())).toThrow(RangeError);
   });
 });
