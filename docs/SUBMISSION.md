@@ -12,9 +12,23 @@ pipeline compiles to a byte-valid SWF that plays in Ruffle and downloads as a no
 
 `prompt → [LLM] → Scene Spec → expand → flat IR → SWF writer → bytes`
 
+## Related work
+
+- **ByteCraft** (Samsung SAIL Montreal, research preprint, 2025) generates SWF games and animations
+  from prompts by writing the file's bytes directly; its authors report 0.4 to 1.2% of files fully
+  working and 4.8 to 12% partly working. Vibe-to-SWF takes the opposite route: the model writes only a
+  validated JSON spec, and a deterministic compiler writes the bytes.
+- **Desktop authoring** still exists in a proprietary tool in maintenance mode. **Open-source SWF
+  writers** (SWFTools, swfmill, Ming) are C/C++ tools that are unmaintained or sporadically
+  maintained, and none runs in a browser or takes a prompt.
+- **AI animation generators** produce video files, not SWF.
+
+We found no other tool that turns a prompt into a validated, byte-reproducible SWF in the browser,
+but that is as far as our searches go, not a proof.
+
 ## Why it is not a wrapper
 
-- No Flash-to-HTML5 converter, no Adobe files, no ActionScript. The SWF writer is written from the
+- No Flash-to-HTML5 converter, no proprietary project files, no ActionScript. The SWF writer is written from the
   format up: MSB-first bit packing, RECT/MATRIX codecs, DefineShape3, DefineSprite, PlaceObject2,
   SetBackgroundColor, FWS and zlib CWS.
 - The model never emits coordinates or bytes. It emits a small JSON Scene Spec. Geometry, circle
