@@ -1,7 +1,10 @@
 # scene-keyframes — Implementation Tasks
 
 **Version:** 0.1.0
-**Status:** Tasks 1-3 done 2026-11-22 on branch `feature/keyframes`. Tasks 4-6 not started. Gate: end of Nov 27.
+**Status:** Tasks 1-3 merged into `main` on 2026-12-01 by the owner's decision. The gate (REQ-KEY-060,
+end of Nov 27) was not met, because `DEMO_C` depends on task 4; the owner chose to ship the tested parts
+(lines and tracks) and leave parent attachment out. Task 4 is started but untested, kept in a git stash
+("task 4 wip (untested)"). Tasks 5-6 not started.
 
 ## Schedule (today is 2026-11-22; submission is 2026-12-04, 2:00 PM PST)
 

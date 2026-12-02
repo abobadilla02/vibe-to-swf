@@ -48,12 +48,11 @@ All cross-package imports use the `@vts/` scope prefix.
   `packages/swf-core`.
 - LLM SDK: `@aws-sdk/client-bedrock-runtime` (exact version pinned).
 - Schema validation: `ajv` (exact version pinned).
-- **Accepted advisory (reviewed 2026-11-01):** `npm audit` reports `minimatch` (DoS via crafted
-  glob patterns) bundled inside `aws-cdk-lib` 2.240.0 and later, including the latest. The only
-  suggested fix is downgrading CDK by about 37 versions. CDK is a synth-time build tool: it is
-  not in the Lambda artifact or the browser bundle, and the patterns it evaluates are this
-  repository's own. Accepted until upstream ships a fixed bundle; re-check on every CDK upgrade.
-  Any other advisory still blocks a merge.
+- **Advisories (reviewed 2026-12-01):** none open. The `minimatch` finding inside `aws-cdk-lib`,
+  accepted on 2026-11-01 as synth-time only, was fixed upstream and is resolved by `aws-cdk-lib`
+  2.278.0. Two later advisories were fixed within their existing ranges (lockfile only): `cross-spawn`
+  7.1.2 (via the MCP SDK; Windows batch-file injection) and `ws` 8.23.1 (via the e2e browser driver).
+  Any advisory still blocks a merge.
 - React ecosystem: `react` and `react-dom` at exact `19.x`, `vite` at exact `8.x`.
 
 ## SWF Target

@@ -640,3 +640,21 @@ that, and got new tests.
 ### Not verified
 No assistant has been run against the kit that teaches `track`. Rendering was checked in Ruffle only.
 Byte output changed for specs whose opacity leaves 0..1 (REQ-KEY-052).
+
+---
+## Phase 18: merging past a missed gate, and an audit that changed under us (2026-12-01)
+The keyframes spec said not to merge unless `DEMO_C` worked by Nov 27. It did not, because the stick
+figure needs task 4 (parents). The owner decided to merge the tested tasks 1-3 (lines and tracks) and
+leave task 4 out; the spec's status now says that, instead of the gate silently not applying. Before
+merging, the branch commit was checked to contain all of task 3 and nothing of task 4, and no file had
+changed on both sides.
+The merged `main` passed every check, but `npm audit` no longer did: advisories published after the
+last clean audit hit `cross-spawn` (critical, Windows-only, via the MCP SDK) and `ws` (high, via the
+e2e browser driver), with an unchanged lockfile. The steering rule "any other advisory blocks a merge"
+applied, so both were patched within their ranges, and the long-accepted `minimatch` exception was
+retired by upgrading `aws-cdk-lib` to 2.278.0, which fixes it upstream. Verified from a clean install:
+637 unit tests, a real CDK synth and bundle check, 88/88 e2e, and 0 vulnerabilities.
+One self-inflicted error on the way: running dependent steps in parallel (`npm ci` alongside the
+checks) produced false failures; the checks were rerun one at a time before any result was trusted.
+### Not verified
+The Vercel build of this commit has not been seen yet. Task 4 is untested.
