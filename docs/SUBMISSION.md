@@ -89,13 +89,15 @@ product usable on any account, and it keeps the rule that the model only writes 
 - Accessibility is automated basics only, not a full audit.
 - The API key is public by design (it is served in `config.json`). The real limits are the prompt
   cap, token and attempt bounds, and the budget and invocation alarms.
-- TODO: state whether live generation worked at submission time, and on which date it last passed.
+- Hosted prompt generation never ran live: the AWS account had zero Bedrock quota and the increase
+  was refused. The live site therefore uses the prompt kit with an outside assistant; the generate
+  Lambda and its repair loop are tested only against a scripted model.
   Until a live call succeeds, say so here and in the video.
 
 ## Links
 
-- Live demo: TODO (CloudFront `SiteUrl` output)
-- Repo: TODO (public, MIT, `.kiro/` committed)
+- Live demo: https://vibe-to-swf.vercel.app (static deploy on Vercel)
+- Repo: https://github.com/abobadilla02/vibe-to-swf (MIT, `.kiro/` committed)
 - Video: TODO (3 minutes or less)
 
 ## Pre-submission checklist

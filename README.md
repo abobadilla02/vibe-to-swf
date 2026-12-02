@@ -7,6 +7,10 @@ SWF file — built from scratch with no Flash tooling.
 
 Ruffle revived Flash *playback*. We revive Flash *authoring*, with AI.
 
+**Live demo: https://vibe-to-swf.vercel.app**: runs entirely in your browser. Load an example, edit
+the Scene Spec, or use **Copy prompt kit** with any AI assistant and paste its reply back
+(see [Use it without a model key](#use-it-without-a-model-key)). Export downloads the SWF file.
+
 ---
 
 ## MVP Demo Targets
@@ -88,6 +92,10 @@ npm test
 
 Built for **Kiroween 2026** — category: **RESURRECTION**.
 
+All code in this repository was written for the contest, starting with the first commit on
+Nov 1, 2026, using Kiro (IDE). No pre-existing project code was reused; the open-source libraries it
+depends on are listed under [Third-party code](#third-party-code).
+
 See [KIRO_USAGE.md](./KIRO_USAGE.md) for how Kiro features (specs, steering,
 hooks, MCP) were used throughout development.
 
@@ -96,6 +104,29 @@ hooks, MCP) were used throughout development.
 ## License
 
 MIT — see [LICENSE](./LICENSE).
+
+## Third-party code
+
+Everything under `packages/`, `apps/`, `services/` and `infra/` was written for this project,
+including the SWF writer, the independent SWF validator, the SHA-256 used in the browser, and the
+seeded random generator (an implementation of the public Mulberry32 algorithm). It is built on these
+open-source packages, installed from npm and not copied into the repository. Versions are pinned
+exactly; licenses are as declared by each package.
+
+| Package | Version | License | Used for |
+|---|---|---|---|
+| `@ruffle-rs/ruffle` | 0.7.1 | MIT OR Apache-2.0 | Playing the SWF preview in the Studio. Its files are copied from npm into the site at build time and served with the Studio. |
+| `pako` | 3.0.3 | MIT AND Zlib | zlib compression for compressed (CWS) SWF files |
+| `ajv` | 8.20.0 | MIT | Scene Spec schema validation |
+| `react`, `react-dom` | 19.3.1 | MIT | Studio user interface |
+| `@modelcontextprotocol/sdk` | 1.32.2 | MIT | MCP server protocol |
+| `zod` | 4.6.7 | MIT | MCP tool input schemas |
+| `@aws-sdk/client-bedrock-runtime` | 3.1165.0 | Apache-2.0 | Calling the model from the generate Lambda |
+| `aws-cdk-lib`, `constructs` | 2.278.0, 10.8.1 | Apache-2.0 | Infrastructure definition (not deployed) |
+
+Development only: `typescript` 7.0.2 (Apache-2.0), `vite` 8.3.7 (MIT), `@vitejs/plugin-react` 6.3.0 (MIT),
+`vitest` 5.0.5 (MIT), `fast-check` 4.10.2 (MIT), `puppeteer-core` 25.17.0 (Apache-2.0), `esbuild`
+0.28.2 (MIT), `aws-cdk` 2.1148.1 (Apache-2.0), and type definitions from `@types/*` (MIT).
 
 ---
 
@@ -148,7 +179,16 @@ location). It never calls AWS.
 
 ---
 
-## Deploy (owner steps)
+## Live site (Vercel)
+
+The live demo is a static deploy of the Studio. `vercel.json` sets the build (`npm ci`, then
+`npm run build && npm run build -w apps/studio`), the output folder `apps/studio/dist`, and serves
+Ruffle's `.wasm` files as `application/wasm`. With no `config.json`, the Studio runs in browser-only
+mode: Generate is disabled and Copy prompt kit is the main action. Every push to `main` redeploys.
+
+## Deploy the full stack on AWS (optional, owner steps)
+
+This adds hosted prompt generation (Bedrock) behind the same Studio.
 
 The stack has been synthesized and tested but **never deployed**. These steps change your AWS
 account, so they are yours to run:
