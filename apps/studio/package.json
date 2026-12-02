@@ -13,7 +13,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "e2e": "node e2e/run.mjs",
-    "clean": "rm -rf dist public/ruffle e2e/out"
+    "clean": "rm -rf dist public/ruffle e2e/out",
+    "record-demo": "node scripts/record-demo.mjs"
   },
   "dependencies": {
     "@vts/scene": "*",

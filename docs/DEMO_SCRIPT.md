@@ -35,3 +35,20 @@ input. Record at 1080p, browser zoom 110%, Studio at the live CloudFront URL.
 - Anything implying Adobe or Macromedia tools or branding. Say "SWF" or "Flash-compatible".
 - That it works in every player. Only Ruffle has rendered these files.
 - That the model never errs. It does; the repair loop is the point.
+
+## Recording the browser part (scripted)
+
+`npm run record-demo -w apps/studio -- https://<your-site>.vercel.app` drives the live Studio in real
+Chrome and writes `apps/studio/demo/out/studio-demo.mp4` (1920x1080, H.264, about 80 s). It plays the
+same way every take: title card, Example A, the hash, export, Example B, Demo C (break `frameCount`,
+jump to the problem), Copy prompt kit, end card. Captions are on by default and double as the
+voice-over script; add `--no-captions` for a clean take to talk over. Without a URL it records a
+local static build, which is what Vercel serves.
+
+To include a real assistant's reply: save it unedited to `apps/studio/demo/reply.txt` and run with
+`DEMO_ASSISTANT="<assistant name>"`. The caption names the assistant, and the video shows whatever
+happened (compiled, or its problems). Without the file that segment is skipped.
+
+Record separately with macOS screen recording (Cmd+Shift+5), about 40 s: `.kiro/specs`, one
+steering file (`swf-format-notes.md`), a hook firing on save, and the MCP tools answering in Kiro.
+Then put both in one editor (iMovie works), add your voice, and keep the total under 3:00.
